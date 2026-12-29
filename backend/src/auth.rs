@@ -157,6 +157,7 @@ pub fn redirect_uri_for_slug(public_base_url: &str, slug: &str) -> String {
                 return trimmed.to_string();
             }
         }
+        return format!("{}/callback", public_base_url.trim_end_matches('/'));
     }
     format!(
         "{}/api/auth/sso/{}/callback",

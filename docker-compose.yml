@@ -15,6 +15,7 @@ services:
       - FRONTEND_DIST=/app/frontend_dist
       - OUSSAMMA_SSO_CLIENT_ID=${OUSSAMMA_SSO_CLIENT_ID:-}
       - OUSSAMMA_SSO_CLIENT_SECRET=${OUSSAMMA_SSO_CLIENT_SECRET:-}
+      - OUSSAMMA_SSO_REDIRECT_URI=${OUSSAMMA_SSO_REDIRECT_URI:-https://arcade.oussamma.tn/callback}
       - ALLOW_DEV_SANDBOX=${ALLOW_DEV_SANDBOX:-false}
       - SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-oussama@oussamma.tn}
     volumes:
