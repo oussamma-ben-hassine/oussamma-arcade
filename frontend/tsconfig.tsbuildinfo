@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/components/GameArena.tsx","./src/components/LeaderboardPanel.tsx","./src/components/ProfilePanel.tsx","./src/lib/api.ts","./src/lib/audio.ts"],"version":"5.7.3"}

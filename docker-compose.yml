@@ -1,0 +1,30 @@
+services:
+  oussamma-arcade:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8101"
+    environment:
+      - PORT=8101
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://arcade.oussamma.tn}
+      - OUSSAMMA_BASE_URL=${OUSSAMMA_BASE_URL:-https://oussamma.tn}
+      - JWT_SECRET=${JWT_SECRET:-change-me-oussamma-arcade-jwt-secret-min-32-chars}
+      - DATABASE_PATH=/app/data/arcade.db
+      - FRONTEND_DIST=/app/frontend_dist
+      - OUSSAMMA_SSO_CLIENT_ID=${OUSSAMMA_SSO_CLIENT_ID:-}
+      - OUSSAMMA_SSO_CLIENT_SECRET=${OUSSAMMA_SSO_CLIENT_SECRET:-}
+      - ALLOW_DEV_SANDBOX=${ALLOW_DEV_SANDBOX:-false}
+      - SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-oussama@oussamma.tn}
+    volumes:
+      - arcade_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8101/api/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  arcade_data:

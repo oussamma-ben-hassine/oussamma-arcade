@@ -1,0 +1,123 @@
+export type GameMode = 'sprint30' | 'classic60' | 'survival';
+
+export interface ModeConfig {
+  id: GameMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+  durationSec: number | null;
+  lives: number | null;
+}
+
+export const GAME_MODES: ModeConfig[] = [
+  {
+    id: 'sprint30',
+    label: 'Sprint 30s',
+    shortLabel: '30s',
+    description: 'Vitesse max, 30 secondes pour tout exploser.',
+    durationSec: 30,
+    lives: null,
+  },
+  {
+    id: 'classic60',
+    label: 'Classique 60s',
+    shortLabel: '60s',
+    description: '60s avec cibles bonus dorées et bombes à éviter.',
+    durationSec: 60,
+    lives: null,
+  },
+  {
+    id: 'survival',
+    label: 'Survie',
+    shortLabel: '∞',
+    description: '3 vies, difficulté croissante. Combien tiendras-tu ?',
+    durationSec: null,
+    lives: 3,
+  },
+];
+
+export interface User {
+  id: number;
+  email: string;
+  display_name: string;
+  avatar_url: string;
+  sso_provider: string;
+  is_superadmin: boolean;
+  created_at: string;
+}
+
+export interface AuthProviders {
+  sso_enabled: boolean;
+  sso_login_url: string;
+  sandbox_enabled: boolean;
+  redirect_uri: string;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  user_id: number;
+  display_name: string;
+  avatar_url: string;
+  mode: GameMode;
+  best_score: number;
+  hits: number;
+  misses: number;
+  max_combo: number;
+  accuracy: number;
+  avg_reaction_ms: number;
+  total_games: number;
+  achieved_at: string;
+  is_current_user: boolean;
+}
+
+export interface LeaderboardResponse {
+  mode: GameMode;
+  total_players: number;
+  total_games: number;
+  entries: LeaderboardEntry[];
+}
+
+export interface ModeStat {
+  best_score: number;
+  best_accuracy: number;
+  best_combo: number;
+  avg_reaction_ms: number;
+  games_count: number;
+  rank: number | null;
+}
+
+export interface ScoreRecord {
+  id: number;
+  mode: GameMode;
+  score: number;
+  hits: number;
+  misses: number;
+  max_combo: number;
+  accuracy: number;
+  avg_reaction_ms: number;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface MyStatsResponse {
+  user: User;
+  modes: Record<GameMode, ModeStat>;
+  history: ScoreRecord[];
+}
+
+export interface FinishedRun {
+  mode: GameMode;
+  score: number;
+  hits: number;
+  misses: number;
+  max_combo: number;
+  avg_reaction_ms: number;
+  duration_ms: number;
+}
+
+export interface SubmitScoreResponse {
+  saved: ScoreRecord;
+  is_personal_best: boolean;
+  is_new_champion: boolean;
+  rank: number;
+}
