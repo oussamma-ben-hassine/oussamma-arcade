@@ -835,9 +835,11 @@ export default function MarioArena({
       const shimmer = Math.floor(now / 180) % 2 === 0;
 
       for (let r = 0; r < ROWS; r++) {
+        const row = g.grid[r];
+        if (!row) continue;
         for (let c = startCol; c <= endCol; c++) {
-          const ch = g.grid[r][c];
-          if (ch === '.') continue;
+          const ch = row[c];
+          if (!ch || ch === '.') continue;
           const tx = c * TILE;
           const ty = r * TILE;
 
@@ -1022,6 +1024,9 @@ export default function MarioArena({
       rafId = requestAnimationFrame(step);
     };
 
+    if (gameRef.current.grid.length === 0) {
+      loadLevel(0);
+    }
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
   }, [finishGame, loadLevel]);
