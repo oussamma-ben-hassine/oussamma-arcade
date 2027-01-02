@@ -547,10 +547,11 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 14px;
-  padding: 28px;
+  padding: 20px;
   text-align: center;
+  overflow-y: auto;
 }
 
 .overlay-badge {
@@ -1417,5 +1418,30 @@ button {
 .mario-pad {
   max-width: 100%;
 }
+
+@media (max-width: 680px) {
+  .mario-stage-wrap {
+    min-height: 280px;
+    display: flex;
+    align-items: center;
+  }
+  .arena-overlay {
+    padding: 12px;
+    gap: 8px;
+  }
+  .arena-overlay .overlay-card h2 {
+    font-size: 18px;
+    margin: 4px 0;
+  }
+  .arena-overlay .overlay-card p {
+    font-size: 13px;
+    margin: 4px 0 8px;
+    line-height: 1.35;
+  }
+  .galaxia-keys-hint {
+    display: none;
+  }
+}
+
 
 

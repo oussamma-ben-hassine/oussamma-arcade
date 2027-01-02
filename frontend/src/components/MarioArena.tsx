@@ -1094,13 +1094,13 @@ export default function MarioArena({
                 blocs <strong>?</strong> pour récupérer des pièces et le{' '}
                 <strong>Super Champignon</strong>, et atteins le drapeau avant la fin du chrono !
               </p>
+              <button type="button" className="btn-primary btn-lg" onClick={startGame}>
+                <Play size={18} /> START WORLD 1-1
+              </button>
               <p className="galaxia-keys-hint">
                 Clavier : <code>←</code> <code>→</code> ou <code>A</code> <code>D</code> pour
                 courir • <code>Espace</code> / <code>↑</code> pour sauter • <code>Shift</code> sprint
               </p>
-              <button type="button" className="btn-primary btn-lg" onClick={startGame}>
-                <Play size={18} /> START WORLD 1-1
-              </button>
             </div>
           </div>
         )}
