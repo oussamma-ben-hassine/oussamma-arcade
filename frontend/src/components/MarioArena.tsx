@@ -818,19 +818,19 @@ export default function MarioArena({
             p.animFrame += dt * (Math.abs(p.vx) * 0.065);
           }
 
-          // Jump
+          // Jump (NES-faithful ~4.7 tiles max height so 3-4 tile pipes & high blocks are reachable)
           if (p.jumpBuffer > 0 && p.coyoteTimer > 0) {
-            p.vy = -505 * (isSpeedrunRef.current ? 1.04 : 1);
+            p.vy = -600 * (isSpeedrunRef.current ? 1.04 : 1);
             p.onGround = false;
             p.coyoteTimer = 0;
             p.jumpBuffer = 0;
             sound.marioJump(p.big);
           }
-          if (!keysRef.current.jump && p.vy < -180) {
-            p.vy += 1550 * dt;
+          if (!keysRef.current.jump && p.vy < -280) {
+            p.vy += 900 * dt;
           }
 
-          p.vy = Math.min(680, p.vy + 1320 * dt);
+          p.vy = Math.min(720, p.vy + 1200 * dt);
 
           // Move X
           p.x += p.vx * dt;
