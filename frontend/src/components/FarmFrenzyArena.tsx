@@ -163,6 +163,38 @@ const WELL_POS = { x: 400, y: 42, r: 30 };
 const TRUCK_POS = { x: 695, y: 396, w: 86, h: 46 };
 const WAREHOUSE_POS = { x: 75, y: 396, w: 92, h: 46 };
 
+const SPRITE_KEYS = [
+  'chicken',
+  'sheep',
+  'cow',
+  'cat',
+  'dog',
+  'bear',
+  'well',
+  'barn',
+  'truck',
+  'eggery',
+  'bakery',
+  'dairy',
+  'spinnery',
+  'egg',
+  'powder',
+  'cake',
+  'wool',
+  'cheese',
+] as const;
+
+type SpriteKey = (typeof SPRITE_KEYS)[number];
+
+const farmSprites: Partial<Record<SpriteKey, HTMLImageElement>> = {};
+if (typeof window !== 'undefined') {
+  for (const key of SPRITE_KEYS) {
+    const img = new Image();
+    img.src = `/assets/farm/${key}.png`;
+    farmSprites[key] = img;
+  }
+}
+
 export default function FarmFrenzyArena({
   mode,
   onModeChange,
@@ -818,256 +850,125 @@ export default function FarmFrenzyArena({
         ctx.fillRect(gr.x + 5, gr.y - 6, 3, 6);
       }
 
-      // Stone Well with Wooden Roof (Top-center)
-      ctx.fillStyle = '#64748b';
-      ctx.beginPath();
-      ctx.ellipse(WELL_POS.x, WELL_POS.y + 8, 30, 18, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0284c7';
-      ctx.beginPath();
-      ctx.ellipse(WELL_POS.x, WELL_POS.y + 6, 22, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(WELL_POS.x - 22, WELL_POS.y - 22, 5, 28);
-      ctx.fillRect(WELL_POS.x + 17, WELL_POS.y - 22, 5, 28);
-      ctx.fillStyle = '#b91c1c';
-      ctx.beginPath();
-      ctx.moveTo(WELL_POS.x - 28, WELL_POS.y - 18);
-      ctx.lineTo(WELL_POS.x, WELL_POS.y - 36);
-      ctx.lineTo(WELL_POS.x + 28, WELL_POS.y - 18);
-      ctx.closePath();
-      ctx.fill();
+      const drawPng = (
+        key: SpriteKey,
+        cx: number,
+        cy: number,
+        w: number,
+        h: number,
+        flipX = false,
+        alpha = 1,
+      ) => {
+        const img = farmSprites[key];
+        if (!img || !img.complete || img.naturalWidth === 0) return false;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cx, cy);
+        if (flipX) ctx.scale(-1, 1);
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.restore();
+        return true;
+      };
+
+      // Stone Well (Top-center)
+      drawPng('well', WELL_POS.x, WELL_POS.y + 2, 74, 74);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 28, 56, 7);
+      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 34, 56, 7);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 28, (56 * g.water) / 100, 7);
+      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 34, (56 * g.water) / 100, 7);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Puits $19', WELL_POS.x, WELL_POS.y - 39);
+      ctx.fillText('$19', WELL_POS.x, WELL_POS.y - 34);
 
-      // Production Buildings with Pitched Roofs & Smoke
+      // Production Buildings (real illustrated building sprites!)
       for (const b of g.buildings) {
-        ctx.fillStyle = b.built ? '#d97706' : 'rgba(15, 23, 42, 0.55)';
-        ctx.fillRect(b.x, b.y + 14, b.w, b.h - 14);
-        ctx.fillStyle = b.built ? '#b91c1c' : '#475569';
-        ctx.beginPath();
-        ctx.moveTo(b.x - 6, b.y + 16);
-        ctx.lineTo(b.x + b.w / 2, b.y - 6);
-        ctx.lineTo(b.x + b.w + 6, b.y + 16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = b.built ? '#fef08a' : '#64748b';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(b.x, b.y + 14, b.w, b.h - 14);
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2 + 4;
+        drawPng(b.id, cx, cy, 108, 92, false, b.built ? 1 : 0.48);
 
         if (b.built && b.processing) {
-          const puffY = b.y - 14 - ((now * 0.03) % 16);
-          ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          const puffY = b.y - 10 - ((now * 0.03) % 16);
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
           ctx.beginPath();
-          ctx.arc(b.x + b.w - 18, puffY, 7, 0, Math.PI * 2);
+          ctx.arc(b.x + b.w - 20, puffY, 7, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(b.label, b.x + b.w / 2, b.y + 32);
         if (!b.built) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fillRect(cx - 34, cy - 10, 68, 22);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx - 34, cy - 10, 68, 22);
           ctx.fillStyle = '#facc15';
-          ctx.fillText(`Bâtir $${b.cost}`, b.x + b.w / 2, b.y + 54);
-        } else {
-          ctx.fillStyle = '#fef08a';
-          ctx.font = '11px sans-serif';
-          ctx.fillText(
-            `${ITEM_META[b.input].label} → ${ITEM_META[b.output].label}`,
-            b.x + b.w / 2,
-            b.y + 50,
-          );
-          if (b.processing) {
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(b.x + 12, b.y + 58, b.w - 24, 8);
-            ctx.fillStyle = '#4ade80';
-            ctx.fillRect(b.x + 12, b.y + 58, (b.w - 24) * b.progress, 8);
-          }
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`$${b.cost}`, cx, cy + 5);
+        } else if (b.processing) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(b.x + 16, b.y + b.h - 4, b.w - 32, 8);
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(b.x + 16, b.y + b.h - 4, (b.w - 32) * b.progress, 8);
         }
       }
 
       // Red Barn Warehouse (Bottom-left)
-      const wx = WAREHOUSE_POS.x - 46;
-      const wy = WAREHOUSE_POS.y - 24;
-      ctx.fillStyle = '#b91c1c';
-      ctx.fillRect(wx, wy + 8, WAREHOUSE_POS.w, WAREHOUSE_POS.h - 8);
-      ctx.fillStyle = '#7f1d1d';
-      ctx.beginPath();
-      ctx.moveTo(wx - 6, wy + 10);
-      ctx.lineTo(WAREHOUSE_POS.x, wy - 10);
-      ctx.lineTo(wx + WAREHOUSE_POS.w + 6, wy + 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(WAREHOUSE_POS.x - 16, wy + 18, 32, 26);
+      drawPng('barn', WAREHOUSE_POS.x, WAREHOUSE_POS.y - 6, 98, 86);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(WAREHOUSE_POS.x - 28, WAREHOUSE_POS.y + 24, 56, 18);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`Grange ${warehouseCount()}/${g.warehouseMax}`, WAREHOUSE_POS.x, wy - 14);
+      ctx.fillText(`${warehouseCount()}/${g.warehouseMax}`, WAREHOUSE_POS.x, WAREHOUSE_POS.y + 37);
 
-      // Detailed Delivery Truck (Bottom-right)
+      // Delivery Truck (Bottom-right)
       const tx = g.truckTimer > 0 ? TRUCK_POS.x + 130 : TRUCK_POS.x;
-      ctx.fillStyle = '#eab308';
-      ctx.fillRect(tx - 44, TRUCK_POS.y - 24, 58, 40);
-      ctx.fillStyle = '#dc2626';
-      ctx.fillRect(tx + 14, TRUCK_POS.y - 12, 28, 28);
-      ctx.fillStyle = '#bae6fd';
-      ctx.fillRect(tx + 22, TRUCK_POS.y - 8, 16, 12);
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(tx - 24, TRUCK_POS.y + 18, 8, 0, Math.PI * 2);
-      ctx.arc(tx + 26, TRUCK_POS.y + 18, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(g.truckTimer > 0 ? 'En route' : 'VENDRE', tx - 15, TRUCK_POS.y + 1);
+      drawPng('truck', tx, TRUCK_POS.y - 6, 98, 80);
 
-      // Illustrated Dropped Items
+      // Dropped Items (real PNG sprites!)
       for (const it of g.items) {
-        if (it.kind === 'egg') {
-          ctx.fillStyle = '#fef3c7';
-          ctx.beginPath();
-          ctx.ellipse(it.x, it.y, 7, 9, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#d97706';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        } else if (it.kind === 'powder' || it.kind === 'cloth') {
-          ctx.fillStyle = it.kind === 'powder' ? '#fde68a' : '#f472b6';
-          ctx.fillRect(it.x - 9, it.y - 8, 18, 16);
-          ctx.strokeStyle = '#78350f';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(it.x - 9, it.y - 8, 18, 16);
-        } else if (it.kind === 'cake') {
-          ctx.fillStyle = '#92400e';
-          ctx.fillRect(it.x - 10, it.y - 4, 20, 11);
-          ctx.fillStyle = '#fbcfe8';
-          ctx.fillRect(it.x - 10, it.y - 8, 20, 6);
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(it.x, it.y - 10, 3, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (it.kind === 'wool') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.arc(it.x - 4, it.y, 6, 0, Math.PI * 2);
-          ctx.arc(it.x + 4, it.y, 6, 0, Math.PI * 2);
-          ctx.arc(it.x, it.y - 4, 6, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (it.kind === 'milk') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(it.x - 6, it.y - 10, 12, 18);
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(it.x - 6, it.y - 2, 12, 6);
-        } else if (it.kind === 'cheese') {
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.moveTo(it.x - 10, it.y + 7);
-          ctx.lineTo(it.x + 10, it.y + 7);
-          ctx.lineTo(it.x + 6, it.y - 8);
-          ctx.closePath();
-          ctx.fill();
-        }
+        const spriteKey: SpriteKey =
+          it.kind === 'cloth' ? 'wool' : it.kind === 'milk' ? 'cheese' : it.kind === 'bear' ? 'bear' : it.kind;
+        drawPng(spriteKey, it.x, it.y, 30, 30);
       }
 
-      // Illustrated Animals
+      // Animals (real PNG sprites!)
       for (const a of g.animals) {
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath();
-        ctx.ellipse(a.x, a.y + 12, 13, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(a.x, a.y + 18, 16, 6, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (a.kind === 'chicken') {
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.ellipse(a.x, a.y + 2, 11, 9, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(a.x + (a.vx >= 0 ? 7 : -7), a.y - 6, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(a.x + (a.vx >= 0 ? 5 : -9), a.y - 14, 5, 4);
-          ctx.fillStyle = '#f97316';
-          ctx.fillRect(a.x + (a.vx >= 0 ? 12 : -16), a.y - 7, 4, 3);
-        } else if (a.kind === 'sheep') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.beginPath();
-          ctx.arc(a.x - 6, a.y, 9, 0, Math.PI * 2);
-          ctx.arc(a.x + 6, a.y, 9, 0, Math.PI * 2);
-          ctx.arc(a.x, a.y - 6, 9, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#334155';
-          ctx.beginPath();
-          ctx.arc(a.x + (a.vx >= 0 ? 11 : -11), a.y - 2, 6, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (a.kind === 'cow') {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(a.x - 16, a.y - 8, 30, 18);
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(a.x - 10, a.y - 6, 8, 8);
-          ctx.fillRect(a.x + 2, a.y, 7, 7);
-          ctx.fillStyle = '#fecdd3';
-          ctx.fillRect(a.x + (a.vx >= 0 ? 12 : -22), a.y - 6, 10, 11);
-        } else if (a.kind === 'cat') {
-          ctx.fillStyle = '#fb923c';
-          ctx.beginPath();
-          ctx.arc(a.x, a.y + 2, 9, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.arc(a.x, a.y - 7, 7, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (a.kind === 'dog') {
-          ctx.fillStyle = '#92400e';
-          ctx.fillRect(a.x - 12, a.y - 4, 24, 14);
-          ctx.beginPath();
-          ctx.arc(a.x + (a.vx >= 0 ? 10 : -10), a.y - 6, 7, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        const sz = a.kind === 'cow' ? 54 : a.kind === 'sheep' ? 46 : 42;
+        drawPng(a.kind, a.x, a.y, sz, sz, a.vx < 0);
 
         if (a.kind !== 'cat' && a.kind !== 'dog' && a.hunger < 50) {
           ctx.fillStyle = '#ef4444';
-          ctx.fillRect(a.x - 14, a.y - 22, 28 * (a.hunger / 100), 4);
+          ctx.fillRect(a.x - 14, a.y - 26, 28 * (a.hunger / 100), 4);
         }
       }
 
-      // Illustrated Wild Bears + Wooden Cage
+      // Wild Bears + Wooden Cage
       for (const b of g.bears) {
-        ctx.fillStyle = '#78350f';
-        ctx.beginPath();
-        ctx.ellipse(b.x, b.y + 2, 16, 14, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(b.x - 10, b.y - 12, 5, 0, Math.PI * 2);
-        ctx.arc(b.x + 10, b.y - 12, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#d97706';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y + 3, 6, 0, Math.PI * 2);
-        ctx.fill();
+        drawPng('bear', b.x, b.y, 58, 56, b.vx < 0);
         if (b.caged) {
           ctx.strokeStyle = '#d97706';
           ctx.lineWidth = 3;
-          ctx.strokeRect(b.x - 20, b.y - 20, 40, 40);
+          ctx.strokeRect(b.x - 24, b.y - 24, 48, 48);
           ctx.beginPath();
-          ctx.moveTo(b.x - 8, b.y - 20);
-          ctx.lineTo(b.x - 8, b.y + 20);
-          ctx.moveTo(b.x + 8, b.y - 20);
-          ctx.lineTo(b.x + 8, b.y + 20);
+          ctx.moveTo(b.x - 10, b.y - 24);
+          ctx.lineTo(b.x - 10, b.y + 24);
+          ctx.moveTo(b.x + 10, b.y - 24);
+          ctx.lineTo(b.x + 10, b.y + 24);
           ctx.stroke();
           ctx.font = 'bold 11px sans-serif';
           ctx.fillStyle = '#facc15';
-          ctx.fillText('CAPTURÉ', b.x, b.y - 24);
+          ctx.textAlign = 'center';
+          ctx.fillText('CAPTURÉ', b.x, b.y - 28);
         } else {
           ctx.fillStyle = '#ef4444';
-          ctx.fillRect(b.x - 15, b.y - 24, 30 * (b.hp / 3), 5);
+          ctx.fillRect(b.x - 16, b.y - 30, 32 * (b.hp / 3), 5);
         }
       }
 
@@ -1271,7 +1172,11 @@ export default function FarmFrenzyArena({
                 disabled={phase !== 'playing' || hudMoney < ANIMAL_COST[k].cost}
                 onClick={() => buyAnimal(k)}
               >
-                <span>{ANIMAL_COST[k].emoji}</span>
+                <img
+                  src={`/assets/farm/${k}.png`}
+                  alt={ANIMAL_COST[k].label}
+                  style={{ width: 22, height: 22, objectFit: 'contain' }}
+                />
                 <small>${ANIMAL_COST[k].cost}</small>
               </button>
             ))}

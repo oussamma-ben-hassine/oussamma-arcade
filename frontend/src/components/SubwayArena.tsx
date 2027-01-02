@@ -306,11 +306,68 @@ export default function SubwayArena({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
+    // Procedural CanvasTextures for crisp mobile-3D look
+    const makeTex = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repX = 1, repY = 1) => {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const c = cv.getContext('2d');
+      if (c) draw(c);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repX, repY);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const brickTex = makeTex(
+      256,
+      128,
+      (c) => {
+        c.fillStyle = '#9a3412';
+        c.fillRect(0, 0, 256, 128);
+        c.fillStyle = '#7c2d12';
+        for (let y = 0; y < 128; y += 16) {
+          c.fillRect(0, y, 256, 2);
+          const off = (y / 16) % 2 === 0 ? 0 : 16;
+          for (let x = off; x < 256; x += 32) c.fillRect(x, y, 2, 16);
+        }
+        // Colorful street-art graffiti tag
+        c.fillStyle = '#22d3ee';
+        c.beginPath();
+        c.arc(72, 64, 24, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = '#f43f5e';
+        c.fillRect(120, 38, 70, 44);
+        c.fillStyle = '#facc15';
+        c.font = 'bold 24px sans-serif';
+        c.fillText('SURF!', 126, 68);
+      },
+      12,
+      1,
+    );
+
+    const ballastTex = makeTex(
+      128,
+      128,
+      (c) => {
+        c.fillStyle = '#1e293b';
+        c.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 180; i++) {
+          c.fillStyle = i % 3 === 0 ? '#334155' : i % 3 === 1 ? '#0f172a' : '#475569';
+          c.fillRect((i * 37) % 128, (i * 53) % 128, 4, 4);
+        }
+      },
+      2,
+      40,
+    );
+
     // Lighting
-    const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#334155', 0.95);
+    const hemiLight = new THREE.HemisphereLight('#ffffff', '#334155', 1.15);
     scene.add(hemiLight);
 
-    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.15);
+    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.35);
     dirLight.position.set(12, 24, 14);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
@@ -332,9 +389,9 @@ export default function SubwayArena({
     scene.add(ground);
 
     const ballastGeo = new THREE.PlaneGeometry(2.15, 140);
-    const ballastMat = new THREE.MeshLambertMaterial({ color: '#1e293b' });
+    const ballastMat = new THREE.MeshLambertMaterial({ map: ballastTex });
     const railGeo = new THREE.BoxGeometry(0.08, 0.08, 140);
-    const railMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.7, roughness: 0.3 });
+    const railMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.75, roughness: 0.25 });
 
     for (const lane of [-1, 0, 1]) {
       const bed = new THREE.Mesh(ballastGeo, ballastMat);
@@ -363,10 +420,10 @@ export default function SubwayArena({
     }
     scene.add(sleeperGroup);
 
-    // Side Brick Walls + Graffiti Panels + Overhead Catenary Arches
+    // Side Textured Brick & Graffiti Walls + Overhead Catenary Arches
     const wallGroup = new THREE.Group();
     const wallGeo = new THREE.BoxGeometry(1.2, 4.2, 110);
-    const wallMat = new THREE.MeshLambertMaterial({ color: '#9a3412' });
+    const wallMat = new THREE.MeshLambertMaterial({ map: brickTex });
     const leftWall = new THREE.Mesh(wallGeo, wallMat);
     leftWall.position.set(-4.9, 2.1, -40);
     wallGroup.add(leftWall);
@@ -374,8 +431,6 @@ export default function SubwayArena({
     rightWall.position.set(4.9, 2.1, -40);
     wallGroup.add(rightWall);
 
-    const grafColors = ['#ec4899', '#22d3ee', '#facc15', '#a3e635'];
-    const grafGeo = new THREE.PlaneGeometry(5.5, 2.2);
     const archGroup = new THREE.Group();
     const pillarGeo = new THREE.BoxGeometry(0.22, 4.6, 0.22);
     const beamGeo = new THREE.BoxGeometry(9.6, 0.22, 0.22);
@@ -383,17 +438,6 @@ export default function SubwayArena({
 
     for (let i = 0; i < 6; i++) {
       const z = 4 - i * 16;
-      const gMat = new THREE.MeshBasicMaterial({ color: grafColors[i % grafColors.length] });
-      const lg = new THREE.Mesh(grafGeo, gMat);
-      lg.rotation.y = Math.PI / 2;
-      lg.position.set(-4.28, 2.0, z);
-      archGroup.add(lg);
-
-      const rg = new THREE.Mesh(grafGeo, gMat);
-      rg.rotation.y = -Math.PI / 2;
-      rg.position.set(4.28, 2.0, z);
-      archGroup.add(rg);
-
       const lp = new THREE.Mesh(pillarGeo, steelMat);
       lp.position.set(-4.2, 2.3, z);
       archGroup.add(lp);
@@ -420,54 +464,68 @@ export default function SubwayArena({
       scene.add(bMesh);
     }
 
-    // === 3D ARTICULATED JAKE CHARACTER ===
+    // === 3D SMOOTH ARTICULATED JAKE CHARACTER ===
     const jake = new THREE.Group();
     const skinMat = new THREE.MeshLambertMaterial({ color: '#fed7aa' });
     const capMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
     const hoodieMat = new THREE.MeshLambertMaterial({ color: '#0ea5e9' });
     const jeansMat = new THREE.MeshLambertMaterial({ color: '#1d4ed8' });
     const shoeMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
+    const whiteMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), hoodieMat);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.42, 6, 12), hoodieMat);
     torso.position.y = 1.05;
     torso.castShadow = true;
     jake.add(torso);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), skinMat);
+    // Backpack
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.44, 0.2),
+      new THREE.MeshLambertMaterial({ color: '#f97316' }),
+    );
+    pack.position.set(0, 1.08, 0.26);
+    jake.add(pack);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), skinMat);
     head.position.y = 1.62;
     head.castShadow = true;
     jake.add(head);
 
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
     cap.position.y = 1.66;
     jake.add(cap);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 12, 1, false, 0, Math.PI), whiteMat);
+    brim.position.set(0, 1.65, 0.16);
+    jake.add(brim);
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), hoodieMat);
-    leftArm.position.set(-0.44, 1.02, 0);
+    const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 4, 8), hoodieMat);
+    leftArm.position.set(-0.38, 1.02, 0);
     jake.add(leftArm);
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), hoodieMat);
-    rightArm.position.set(0.44, 1.02, 0);
+    const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 4, 8), hoodieMat);
+    rightArm.position.set(0.38, 1.02, 0);
     jake.add(rightArm);
 
-    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), jeansMat);
-    leftLeg.position.set(-0.17, 0.38, 0);
+    const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.42, 4, 8), jeansMat);
+    leftLeg.position.set(-0.16, 0.38, 0);
     jake.add(leftLeg);
-    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), jeansMat);
-    rightLeg.position.set(0.17, 0.38, 0);
+    const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.42, 4, 8), jeansMat);
+    rightLeg.position.set(0.16, 0.38, 0);
     jake.add(rightLeg);
 
-    const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), shoeMat);
+    const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.34), shoeMat);
     leftShoe.position.set(0, -0.32, -0.04);
     leftLeg.add(leftShoe);
-    const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), shoeMat);
+    const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.34), shoeMat);
     rightShoe.position.set(0, -0.32, -0.04);
     rightLeg.add(rightShoe);
 
     // Hoverboard mesh
     const boardMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.85, 0.1, 1.7),
-      new THREE.MeshStandardMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.4 }),
+      new THREE.CapsuleGeometry(0.32, 1.1, 6, 12),
+      new THREE.MeshStandardMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.45 }),
     );
+    boardMesh.rotation.x = Math.PI / 2;
+    boardMesh.scale.set(1.2, 1, 0.2);
     boardMesh.position.y = 0.06;
     boardMesh.visible = false;
     jake.add(boardMesh);
@@ -522,11 +580,37 @@ export default function SubwayArena({
       roughness: 0.25,
     });
 
+    const trainSideTex = makeTex(
+      256,
+      128,
+      (c) => {
+        c.fillStyle = '#1e293b';
+        c.fillRect(0, 0, 256, 128);
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(0, 62, 256, 16);
+        for (let x = 14; x < 240; x += 48) {
+          c.fillStyle = '#38bdf8';
+          c.fillRect(x, 20, 34, 30);
+          c.fillStyle = 'rgba(255,255,255,0.35)';
+          c.fillRect(x + 3, 23, 10, 24);
+        }
+      },
+      2,
+      1,
+    );
+
     const createTrainMesh = (length: number, isRamp: boolean, colorHex: string, accentHex: string) => {
       const grp = new THREE.Group();
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(TRAIN_W, TRAIN_H - 0.18, length),
-        new THREE.MeshLambertMaterial({ color: colorHex }),
+        [
+          new THREE.MeshLambertMaterial({ map: trainSideTex, color: colorHex }),
+          new THREE.MeshLambertMaterial({ map: trainSideTex, color: colorHex }),
+          new THREE.MeshLambertMaterial({ color: '#cbd5e1' }),
+          new THREE.MeshLambertMaterial({ color: '#0f172a' }),
+          new THREE.MeshLambertMaterial({ color: colorHex }),
+          new THREE.MeshLambertMaterial({ color: colorHex }),
+        ],
       );
       body.position.set(0, (TRAIN_H - 0.18) / 2, -length / 2);
       body.castShadow = true;
