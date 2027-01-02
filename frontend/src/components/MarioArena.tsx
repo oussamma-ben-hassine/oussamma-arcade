@@ -32,6 +32,205 @@ const H = 384;
 const TILE = 32;
 const ROWS = 12;
 
+// === NES PIXEL-ART PALETTE & SPRITE MATRICES ===
+const PAL: Record<string, string> = {
+  R: '#e52521', // Mario red
+  H: '#6b3e11', // Brown hair / boots / goomba
+  S: '#fcbd80', // Skin peach
+  B: '#049cd8', // Overalls blue
+  Y: '#fbd000', // Gold / coin / button
+  W: '#ffffff', // White
+  K: '#000000', // Black
+  G: '#43b047', // Green koopa / pipe
+  L: '#80d010', // Light green
+  O: '#ff8800', // Fire orange
+  T: '#e8c170', // Tan stem
+};
+
+// Small Mario (12x16)
+const MARIO_IDLE = [
+  '...RRRRR....',
+  '..RRRRRRRRR.',
+  '..HHHSSHSH..',
+  '.HSHSSSHSSS.',
+  '.HSHHSSSHSS.',
+  '.HHSSSSHHHH.',
+  '...SSSSSSS..',
+  '..RRBRRR....',
+  '.RRRBRRBRRR.',
+  'RRRRBBBBBRRR',
+  'SSRYBBBBYRSS',
+  'SSSBBBBBBSSS',
+  'SSBBBBBBBBSS',
+  '..BBB..BBB..',
+  '.HHH....HHH.',
+  'HHHH....HHHH',
+];
+
+const MARIO_WALK = [
+  '...RRRRR....',
+  '..RRRRRRRRR.',
+  '..HHHSSHSH..',
+  '.HSHSSSHSSS.',
+  '.HSHHSSSHSS.',
+  '.HHSSSSHHHH.',
+  '...SSSSSSS..',
+  '..RRRBRR....',
+  '.RRRRBBRRRR.',
+  '.SSRRBBBRSS.',
+  '..SSBBBBBB..',
+  '...BBBBBB...',
+  '..BBB..BBB..',
+  '.HHH....HHH.',
+  'HHHH........',
+  '............',
+];
+
+const MARIO_JUMP = [
+  '...RRRRR..SS',
+  '..RRRRRRRRSS',
+  '..HHHSSHSHSS',
+  '.HSHSSSHSSRR',
+  '.HSHHSSSHSRR',
+  '.HHSSSSHHHH.',
+  '...SSSSSSS..',
+  '..RRRRBRRR..',
+  '.RRRRRBBBR..',
+  'SSRRRRBBBB..',
+  'SS..BBBBBB..',
+  '....BBBBBBB.',
+  '...BBB...BBB',
+  '..HHH....HHH',
+  '.HHHH.......',
+  '............',
+];
+
+// Goomba (14x14)
+const GOOMBA_A = [
+  '.....HHHH.....',
+  '....HHHHHH....',
+  '...HHHHHHHH...',
+  '..HHHHHHHHHH..',
+  '.HHKKHHHHKKHH.',
+  '.HHWKHHHHKWHH.',
+  '.HHWKKKKKKWHH.',
+  'HHHHHHHHHHHHHH',
+  '..HHHHHHHHHH..',
+  '....TTTTTT....',
+  '...TTTTTTTT...',
+  '..KKKTTTTKKK..',
+  '.KKKKK..KKKKK.',
+  '.KKKKK..KKKKK.',
+];
+
+const GOOMBA_B = [
+  '.....HHHH.....',
+  '....HHHHHH....',
+  '...HHHHHHHH...',
+  '..HHHHHHHHHH..',
+  '.HHKKHHHHKKHH.',
+  '.HHWKHHHHKWHH.',
+  '.HHWKKKKKKWHH.',
+  'HHHHHHHHHHHHHH',
+  '..HHHHHHHHHH..',
+  '....TTTTTT....',
+  '...TTTTTTTT...',
+  '..KKKTTTT...',
+  '.KKKKK..KKKKK.',
+  '........KKKKK.',
+];
+
+// Koopa Troopa (14x18)
+const KOOPA_SPRITE = [
+  '.........GGG..',
+  '........GGGGG.',
+  '.......GGWKKG.',
+  '.......GGWKKG.',
+  '.......GGGGGG.',
+  '..GGGG..TTTT..',
+  '.GGGGGGTTTT...',
+  'GGLGLGGTTT....',
+  'GGGGGGLGTT....',
+  'GGGGGGGGTT....',
+  '.GGGGGGGT.....',
+  '..TTTTTT......',
+  '..TT..TT......',
+  '.OOO..OOO.....',
+];
+
+const KOOPA_SHELL = [
+  '...GGGGGG...',
+  '.GGGGGGGGGG.',
+  'GGLGGLGGGLGG',
+  'GGGGGGGGGGGG',
+  'GTTTTTTTGGGG',
+  '.TTTTTTTTTT.',
+];
+
+const MUSHROOM_SPRITE = [
+  '....RRRRRR....',
+  '..RRRRRRRRRR..',
+  '.RRWWRRRRWWWR.',
+  'RRWWWRRRRWWWRR',
+  'RRRRRRRRRRRRRR',
+  'RRWWRRRRRRWWRR',
+  '.RRRRRRRRRRRR.',
+  '...TTTTTTTT...',
+  '..TTTKKTTKKTT.',
+  '..TTTTTTTTTTT.',
+  '...TTTTTTTT...',
+];
+
+const FLOWER_SPRITE = [
+  '...OOOOOO...',
+  '.OORWWWWROO.',
+  'OORWYYYYWROO',
+  'OORWYYYYWROO',
+  '.OORWWWWROO.',
+  '...OOOOOO...',
+  '.....GG.....',
+  '.GG..GG..GG.',
+  'GGGGGGGGGGGG',
+  '..GGGGGGGG..',
+];
+
+function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  matrix: string[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  flipX: boolean,
+  fireMario = false,
+) {
+  const rows = matrix.length;
+  const cols = matrix[0].length;
+  const sx = w / cols;
+  const sy = h / rows;
+
+  ctx.save();
+  ctx.translate(Math.round(x + (flipX ? w : 0)), Math.round(y));
+  if (flipX) ctx.scale(-1, 1);
+
+  for (let r = 0; r < rows; r++) {
+    const row = matrix[r];
+    for (let c = 0; c < cols; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      let color = PAL[ch];
+      if (fireMario) {
+        if (ch === 'R') color = '#ffffff';
+        else if (ch === 'B') color = '#e52521';
+      }
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.floor(c * sx), Math.floor(r * sy), Math.ceil(sx), Math.ceil(sy));
+    }
+  }
+  ctx.restore();
+}
+
 interface LevelDef {
   name: string;
   sky: string;
@@ -42,74 +241,72 @@ interface LevelDef {
   map: string[];
 }
 
-// 12 rows per level.
-// # = ground, B = brick, ? = coin block, M = mushroom block,
-// T/t = pipe top, P/p = pipe body, C = coin, G = goomba, K = koopa, F = flagpole
+// Iconic World 1-1 opening + 1-2 Cavern + 1-3 Fortress
 const LEVELS: LevelDef[] = [
   {
     name: '1-1',
     sky: '#5c94fc',
     groundColor: '#c84c0c',
-    groundTop: '#e09050',
+    groundTop: '#f0a068',
     brickColor: '#b84818',
     isNight: false,
     map: [
-      '........................................................................................',
-      '........................................................................................',
-      '........................BBBB................................................F...........',
-      '.............................................?M?............................F...........',
-      '...........M.......B?B?B..............C.C..............BB?B.................F...........',
-      '.....................................BBBBB....................B.............F...........',
-      '.....?....................Tt..................................BB.....Tt.....F...........',
-      '..........................Pp....G..........G....K.......G.....BBB....Pp.....F...........',
-      '................Tt........Pp..................BBBB............BBBB...Pp.....F...........',
-      '..G......G......Pp...G....Pp....G.....K..............G...K....BBBBB..Pp.....F...........',
-      '################Pp########Pp#########...########..#######################..#############',
-      '################Pp########Pp#########...########..#######################..#############',
+      '....................................................................................................',
+      '....................................................................................................',
+      '....................................................................................................',
+      '...................M...................................................................F............',
+      '..........................................BBBBBBBB..BBB?.......C.C.....................F............',
+      '............?....B?B?B........................................BBBBB....................F............',
+      '...............................Tt...........Tt...................................Tt....F............',
+      '.....................Tt........Pp...........Pp.......G.....K.......G......#......Pp....F............',
+      '.............Tt......Pp........Pp...........Pp...........BBBB............##......Pp....F............',
+      '..G..........Pp..G...Pp...G....Pp....G......Pp....G.....................###..G...Pp....F............',
+      '#############Pp######Pp########Pp###########Pp#########..########..########..######..###############',
+      '#############Pp######Pp########Pp###########Pp#########..########..########..######..###############',
     ],
   },
   {
     name: '1-2',
-    sky: '#0f172a',
-    groundColor: '#1d4ed8',
-    groundTop: '#60a5fa',
-    brickColor: '#334155',
+    sky: '#080c18',
+    groundColor: '#0060a8',
+    groundTop: '#48b0f8',
+    brickColor: '#1d4ed8',
     isNight: true,
     map: [
-      '........................................................................................',
-      '........................................................................................',
-      '........BBBBBBBB......................C.C.C.................................F...........',
-      '.....................................BBBBBBB.........M?B....................F...........',
-      '.............M?B............C.C.............................................F...........',
-      '...........................BBBBB................BB?B.........C.C............F...........',
-      '....?................Tt.............K.......................BBBBB....Tt.....F...........',
-      '.....................Pp....G.............G.....G.....K...............Pp.....F...........',
-      '...........Tt........Pp...........BBBB...............................Pp.....F...........',
-      '..G...K....Pp...G....Pp....G.............K....G...........G...K......Pp.....F...........',
-      '###########Pp########Pp########..#################..#####################..#############',
-      '###########Pp########Pp########..#################..#####################..#############',
+      '....................................................................................................',
+      '....................................................................................................',
+      '.......................................................................................F............',
+      '.......BBBBBBBB..................C.C.C...........................M?B...................F............',
+      '................................BBBBBBB..............BB?B..............................F............',
+      '............M?B....................................................C.C.................F............',
+      '....?..................Tt.............K...........................BBBBB.......Tt.......F............',
+      '.......................Pp....G.............G.....G.......K....................Pp.......F............',
+      '.............Tt........Pp...........BBBB..................................#...Pp.......F............',
+      '..G.....K....Pp...G....Pp....G.............K....G.............G....K.....##...Pp.......F............',
+      '#############Pp########Pp########..#################..#################..##..###..##################',
+      '#############Pp########Pp########..#################..#################..##..###..##################',
     ],
   },
   {
     name: '1-3',
-    sky: '#312e81',
+    sky: '#2c1654',
     groundColor: '#7c2d12',
     groundTop: '#fb923c',
     brickColor: '#9a3412',
     isNight: true,
     map: [
-      '........................................................................................',
-      '........................................................................................',
-      '..................................C.C.C.....................................F...........',
-      '.............?M?.................BBBBBBB.............?M?....................F...........',
-      '.....C.C..............BB?B......................................C.C.........F...........',
-      '....BBBB......................................BBBB.............BBBBB........F...........',
-      '.............G..............Tt..........K..............G.............Tt.....F...........',
-      '..G..............K..........Pp....G...........G.............K........Pp.....F...........',
-      '........BBB.................Pp..........BBB.........BBBB.............Pp.....F...........',
-      '...............G......K.....Pp.......................G.......K.......Pp.....F...........',
-      '#####..###########..########Pp..#############..#############..###########..#############',
-      '#####..###########..########Pp..#############..#############..###########..#############',
+      '....................................................................................................',
+      '.......................................................................................F............',
+      '..............................C.C.C....................................................F............',
+      '............?M?..............BBBBBBB.............?M?...................................F............',
+      '....C.C.............BB?B......................................C.C......................F............',
+      '...BBBB....................................BBBB..............BBBBB.....................F............',
+      '............G.............Tt.........K..............G...................Tt.............F............',
+      '.G..............K.........Pp...G...........G.............K..............Pp.............F............',
+      '.......BBB................Pp.........BBB........BBBB................#...Pp.............F............',
+      '..............G.....K.....Pp....................G.......K..........##...Pp.............F............',
+      '#####..##########..#######Pp..############..#############..######..##..###..########################',
+      '#####..##########..#######Pp..############..#############..######..##..###..########################',
     ],
   },
 ];
@@ -128,12 +325,35 @@ interface Enemy {
   alive: boolean;
 }
 
-interface Mushroom {
+interface PowerUp {
+  kind: 'mushroom' | 'flower';
   x: number;
   y: number;
   vx: number;
   vy: number;
+  emergeY: number;
   alive: boolean;
+}
+
+interface Fireball {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
+interface BlockBump {
+  r: number;
+  c: number;
+  timer: number;
+}
+
+interface PopCoin {
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
 }
 
 interface Popup {
@@ -155,7 +375,17 @@ interface Particle {
 }
 
 function isSolidTile(ch: string): boolean {
-  return ch === '#' || ch === 'B' || ch === '?' || ch === 'M' || ch === 'U' || ch === 'T' || ch === 't' || ch === 'P' || ch === 'p';
+  return (
+    ch === '#' ||
+    ch === 'B' ||
+    ch === '?' ||
+    ch === 'M' ||
+    ch === 'U' ||
+    ch === 'T' ||
+    ch === 't' ||
+    ch === 'P' ||
+    ch === 'p'
+  );
 }
 
 export default function MarioArena({
@@ -177,6 +407,7 @@ export default function MarioArena({
   const [hudWorld, setHudWorld] = useState('1-1');
   const [hudLives, setHudLives] = useState(3);
   const [hudTime, setHudTime] = useState(240);
+  const [isFireState, setIsFireState] = useState(false);
   const [summary, setSummary] = useState<{
     score: number;
     coins: number;
@@ -186,13 +417,14 @@ export default function MarioArena({
     submitting: boolean;
   } | null>(null);
 
-  const keysRef = useRef<{ left: boolean; right: boolean; jump: boolean; sprint: boolean }>({
+  const keysRef = useRef<{ left: boolean; right: boolean; jump: boolean; fire: boolean }>({
     left: false,
     right: false,
     jump: false,
-    sprint: false,
+    fire: false,
   });
-  const jumpPressedThisFrameRef = useRef(false);
+  const jumpPressedRef = useRef(false);
+  const firePressedRef = useRef(false);
 
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
@@ -205,24 +437,30 @@ export default function MarioArena({
     levelIdx: 0,
     loopCount: 0,
     grid: [] as string[][],
-    cols: 88,
+    cols: 100,
+    flagCol: 87,
     enemies: [] as Enemy[],
-    mushrooms: [] as Mushroom[],
+    powerups: [] as PowerUp[],
+    fireballs: [] as Fireball[],
+    bumps: [] as BlockBump[],
+    popCoins: [] as PopCoin[],
     popups: [] as Popup[],
     particles: [] as Particle[],
     player: {
       x: 64,
-      y: 256,
+      y: 8 * TILE,
       vx: 0,
       vy: 0,
-      w: 22,
-      h: 28,
+      w: 24,
+      h: 30,
       big: false,
+      fire: false,
       facing: 1,
       onGround: false,
       coyoteTimer: 0,
       jumpBuffer: 0,
       invulnTimer: 0,
+      fireCooldown: 0,
       stompCombo: 0,
       animFrame: 0,
       dead: false,
@@ -247,26 +485,31 @@ export default function MarioArena({
     g.cols = def.map[0].length;
     g.grid = def.map.map((row) => row.split(''));
     g.enemies = [];
-    g.mushrooms = [];
+    g.powerups = [];
+    g.fireballs = [];
+    g.bumps = [];
+    g.popCoins = [];
     g.popups = [];
     g.particles = [];
+    g.flagCol = g.cols - 13;
     let eid = 1;
     const speedBoost = 1 + Math.min(g.loopCount, 3) * 0.15;
 
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < g.cols; c++) {
         const ch = g.grid[r][c];
+        if (ch === 'F') g.flagCol = c;
         if (ch === 'G') {
           g.grid[r][c] = '.';
           g.enemies.push({
             id: eid++,
             kind: 'goomba',
-            x: c * TILE + 4,
+            x: c * TILE + 2,
             y: r * TILE + 4,
             vx: -58 * speedBoost,
             vy: 0,
-            w: 24,
-            h: 24,
+            w: 28,
+            h: 28,
             state: 'walk',
             timer: 0,
             alive: true,
@@ -276,12 +519,12 @@ export default function MarioArena({
           g.enemies.push({
             id: eid++,
             kind: 'koopa',
-            x: c * TILE + 4,
-            y: r * TILE,
+            x: c * TILE + 2,
+            y: r * TILE - 4,
             vx: -64 * speedBoost,
             vy: 0,
-            w: 24,
-            h: 30,
+            w: 28,
+            h: 36,
             state: 'walk',
             timer: 0,
             alive: true,
@@ -299,12 +542,11 @@ export default function MarioArena({
     g.player.flagClear = false;
     g.player.flagTimer = 0;
     g.player.stompCombo = 0;
-    g.player.h = g.player.big ? 42 : 28;
+    g.player.h = g.player.big ? 44 : 30;
     g.camX = 0;
     g.timeLeft = isSpeedrunRef.current ? 150 : 240;
 
-    const worldLabel = `${g.loopCount + 1}-${(idx % LEVELS.length) + 1}`;
-    setHudWorld(worldLabel);
+    setHudWorld(`${g.loopCount + 1}-${(idx % LEVELS.length) + 1}`);
     setHudTime(Math.ceil(g.timeLeft));
   }, []);
 
@@ -352,6 +594,7 @@ export default function MarioArena({
     g.hits = 0;
     g.loopCount = 0;
     g.player.big = false;
+    g.player.fire = false;
     g.player.invulnTimer = 0;
     g.startTimeMs = performance.now();
     g.activeMode = activeMode;
@@ -360,6 +603,7 @@ export default function MarioArena({
     setHudScore(0);
     setHudCoins(0);
     setHudLives(3);
+    setIsFireState(false);
     setSummary(null);
     setPhase('playing');
     phaseRef.current = 'playing';
@@ -377,11 +621,12 @@ export default function MarioArena({
         keysRef.current.right = true;
         e.preventDefault();
       } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') {
-        if (!keysRef.current.jump) jumpPressedThisFrameRef.current = true;
+        if (!keysRef.current.jump) jumpPressedRef.current = true;
         keysRef.current.jump = true;
         e.preventDefault();
-      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        keysRef.current.sprint = true;
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') {
+        if (!keysRef.current.fire) firePressedRef.current = true;
+        keysRef.current.fire = true;
       } else if (e.code === 'KeyP') {
         setPhase((p) => (p === 'playing' ? 'paused' : p === 'paused' ? 'playing' : p));
       }
@@ -391,8 +636,8 @@ export default function MarioArena({
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') keysRef.current.right = false;
       else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') {
         keysRef.current.jump = false;
-      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        keysRef.current.sprint = false;
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX') {
+        keysRef.current.fire = false;
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -413,31 +658,50 @@ export default function MarioArena({
     let rafId = 0;
     let lastTime = performance.now();
 
-    const addScore = (pts: number, x?: number, y?: number, color = '#facc15') => {
+    const addScore = (pts: number, x?: number, y?: number, color = '#fbd000') => {
       const g = gameRef.current;
       g.score += pts;
       setHudScore(g.score);
       if (x !== undefined && y !== undefined) {
-        g.popups.push({ x, y, text: `+${pts}`, color, life: 0.85 });
+        g.popups.push({ x, y, text: `${pts}`, color, life: 0.85 });
       }
+    };
+
+    const addCoin = (x?: number, y?: number) => {
+      const g = gameRef.current;
+      g.coins += 1;
+      g.hits += 1;
+      if (g.coins % 100 === 0) {
+        g.lives += 1;
+        setHudLives(g.lives);
+        sound.extraLife();
+        if (x !== undefined && y !== undefined) {
+          g.popups.push({ x, y: y - 16, text: '1UP!', color: '#4ade80', life: 1.1 });
+        }
+      }
+      setHudCoins(g.coins);
+      addScore(200, x, y, '#fbd000');
+      sound.marioCoin();
     };
 
     const killPlayer = () => {
       const g = gameRef.current;
       const p = g.player;
       if (p.dead || p.invulnTimer > 0 || p.flagClear) return;
-      if (p.big) {
+      if (p.big || p.fire) {
         p.big = false;
-        p.h = 28;
+        p.fire = false;
+        setIsFireState(false);
+        p.h = 30;
         p.y += 14;
-        p.invulnTimer = 1.8;
+        p.invulnTimer = 2.0;
         sound.marioBump();
         return;
       }
       p.dead = true;
-      p.deadTimer = 1.3;
+      p.deadTimer = 1.35;
       p.vx = 0;
-      p.vy = -340;
+      p.vy = -360;
       g.lives -= 1;
       setHudLives(Math.max(0, g.lives));
       sound.marioDie();
@@ -452,9 +716,11 @@ export default function MarioArena({
       const hits: { r: number; c: number; ch: string }[] = [];
       for (let r = top; r <= bottom; r++) {
         if (r < 0 || r >= ROWS) continue;
+        const row = g.grid[r];
+        if (!row) continue;
         for (let c = left; c <= right; c++) {
           if (c < 0 || c >= g.cols) continue;
-          const ch = g.grid[r][c];
+          const ch = row[c];
           if (isSolidTile(ch)) hits.push({ r, c, ch });
         }
       }
@@ -475,7 +741,7 @@ export default function MarioArena({
 
         if (p.flagClear) {
           p.flagTimer -= dt;
-          p.y = Math.min(10 * TILE - p.h, p.y + 180 * dt);
+          p.y = Math.min(10 * TILE - p.h, p.y + 185 * dt);
           if (p.flagTimer <= 0) {
             const nextIdx = g.levelIdx + 1;
             if (nextIdx >= LEVELS.length) {
@@ -497,14 +763,12 @@ export default function MarioArena({
             }
           }
         } else {
-          // Timer
           g.timeLeft -= dt;
           setHudTime(Math.max(0, Math.ceil(g.timeLeft)));
-          if (g.timeLeft <= 0) {
-            killPlayer();
-          }
+          if (g.timeLeft <= 0) killPlayer();
 
           if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+          if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
           if (p.onGround) {
             p.coyoteTimer = 0.09;
             p.stompCombo = 0;
@@ -512,16 +776,32 @@ export default function MarioArena({
             p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
           }
 
-          if (jumpPressedThisFrameRef.current) {
+          if (jumpPressedRef.current) {
             p.jumpBuffer = 0.1;
-            jumpPressedThisFrameRef.current = false;
+            jumpPressedRef.current = false;
           } else {
             p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
           }
 
+          // Fireball throw!
+          if (firePressedRef.current) {
+            firePressedRef.current = false;
+            if (p.fire && p.fireCooldown <= 0 && g.fireballs.length < 2) {
+              g.fireballs.push({
+                x: p.x + (p.facing > 0 ? p.w : -8),
+                y: p.y + 14,
+                vx: p.facing * 380,
+                vy: 40,
+                life: 2.2,
+              });
+              p.fireCooldown = 0.22;
+              sound.marioFireball();
+            }
+          }
+
           // Horizontal movement
-          const maxSpd = (keysRef.current.sprint ? 265 : 210) * mult;
-          const accel = 1350 * mult;
+          const maxSpd = (keysRef.current.fire ? 265 : 215) * mult;
+          const accel = 1380 * mult;
           if (keysRef.current.left && !keysRef.current.right) {
             p.vx = Math.max(-maxSpd, p.vx - accel * dt);
             p.facing = -1;
@@ -529,29 +809,27 @@ export default function MarioArena({
             p.vx = Math.min(maxSpd, p.vx + accel * dt);
             p.facing = 1;
           } else {
-            const friction = 1200 * dt;
+            const friction = 1220 * dt;
             if (Math.abs(p.vx) <= friction) p.vx = 0;
             else p.vx -= Math.sign(p.vx) * friction;
           }
 
           if (Math.abs(p.vx) > 20 && p.onGround) {
-            p.animFrame += dt * (Math.abs(p.vx) * 0.06);
+            p.animFrame += dt * (Math.abs(p.vx) * 0.065);
           }
 
           // Jump
           if (p.jumpBuffer > 0 && p.coyoteTimer > 0) {
-            p.vy = -495 * (isSpeedrunRef.current ? 1.05 : 1);
+            p.vy = -505 * (isSpeedrunRef.current ? 1.04 : 1);
             p.onGround = false;
             p.coyoteTimer = 0;
             p.jumpBuffer = 0;
             sound.marioJump(p.big);
           }
-          // Variable jump height
           if (!keysRef.current.jump && p.vy < -180) {
             p.vy += 1550 * dt;
           }
 
-          // Gravity
           p.vy = Math.min(680, p.vy + 1320 * dt);
 
           // Move X
@@ -565,8 +843,7 @@ export default function MarioArena({
             p.x = maxWorldX;
             p.vx = 0;
           }
-          const xHits = collideTileBox(p.x, p.y, p.w, p.h);
-          for (const h of xHits) {
+          for (const h of collideTileBox(p.x, p.y, p.w, p.h)) {
             if (p.vx > 0) p.x = h.c * TILE - p.w;
             else if (p.vx < 0) p.x = (h.c + 1) * TILE;
             p.vx = 0;
@@ -575,8 +852,7 @@ export default function MarioArena({
           // Move Y
           p.y += p.vy * dt;
           p.onGround = false;
-          const yHits = collideTileBox(p.x, p.y, p.w, p.h);
-          for (const h of yHits) {
+          for (const h of collideTileBox(p.x, p.y, p.w, p.h)) {
             if (p.vy > 0) {
               p.y = h.r * TILE - p.h;
               p.vy = 0;
@@ -584,21 +860,26 @@ export default function MarioArena({
             } else if (p.vy < 0) {
               p.y = (h.r + 1) * TILE;
               p.vy = 0;
-              // Head bump!
+              g.bumps.push({ r: h.r, c: h.c, timer: 0.14 });
               if (h.ch === '?') {
                 g.grid[h.r][h.c] = 'U';
-                g.coins += 1;
-                g.hits += 1;
-                setHudCoins(g.coins);
-                addScore(200, h.c * TILE + 16, h.r * TILE, '#facc15');
-                sound.marioCoin();
+                g.popCoins.push({
+                  x: h.c * TILE + 8,
+                  y: (h.r - 1) * TILE,
+                  vy: -260,
+                  life: 0.45,
+                });
+                addCoin(h.c * TILE + 16, h.r * TILE - 12);
               } else if (h.ch === 'M') {
                 g.grid[h.r][h.c] = 'U';
-                g.mushrooms.push({
-                  x: h.c * TILE + 4,
-                  y: (h.r - 1) * TILE,
-                  vx: 85,
+                const kind = p.big ? 'flower' : 'mushroom';
+                g.powerups.push({
+                  kind,
+                  x: h.c * TILE + 2,
+                  y: h.r * TILE,
+                  vx: kind === 'mushroom' ? 88 : 0,
                   vy: 0,
+                  emergeY: (h.r - 1) * TILE + 4,
                   alive: true,
                 });
                 sound.marioPowerUp();
@@ -611,11 +892,11 @@ export default function MarioArena({
                   g.particles.push({
                     x: h.c * TILE + 16,
                     y: h.r * TILE + 16,
-                    vx: (Math.random() - 0.5) * 180,
-                    vy: -120 - Math.random() * 140,
+                    vx: (Math.random() - 0.5) * 200,
+                    vy: -140 - Math.random() * 140,
                     color: def.brickColor,
                     life: 0.45,
-                    size: 5,
+                    size: 6,
                   });
                 }
               } else {
@@ -624,23 +905,21 @@ export default function MarioArena({
             }
           }
 
-          // Collect floating coins & check flagpole
+          // Coins & Flagpole
           const pcL = Math.floor(p.x / TILE);
           const pcR = Math.floor((p.x + p.w) / TILE);
           const prT = Math.floor(p.y / TILE);
           const prB = Math.floor((p.y + p.h) / TILE);
           for (let r = prT; r <= prB; r++) {
             if (r < 0 || r >= ROWS) continue;
+            const row = g.grid[r];
+            if (!row) continue;
             for (let c = pcL; c <= pcR; c++) {
               if (c < 0 || c >= g.cols) continue;
-              const tile = g.grid[r][c];
+              const tile = row[c];
               if (tile === 'C') {
-                g.grid[r][c] = '.';
-                g.coins += 1;
-                g.hits += 1;
-                setHudCoins(g.coins);
-                addScore(200, c * TILE + 16, r * TILE, '#facc15');
-                sound.marioCoin();
+                row[c] = '.';
+                addCoin(c * TILE + 16, r * TILE);
               } else if (tile === 'F' && !p.flagClear) {
                 p.flagClear = true;
                 p.flagTimer = 1.6;
@@ -654,55 +933,103 @@ export default function MarioArena({
             }
           }
 
-          // Pit fall
           if (p.y > H + 32) {
             p.big = false;
+            p.fire = false;
+            setIsFireState(false);
             killPlayer();
           }
 
-          // Mushrooms update
-          for (const m of g.mushrooms) {
+          // Power-ups update
+          for (const m of g.powerups) {
             if (!m.alive) continue;
-            m.vy = Math.min(500, m.vy + 980 * dt);
-            m.x += m.vx * dt;
-            for (const h of collideTileBox(m.x, m.y, 24, 24)) {
-              if (m.vx > 0) m.x = h.c * TILE - 24;
-              else m.x = (h.c + 1) * TILE;
-              m.vx *= -1;
-            }
-            m.y += m.vy * dt;
-            for (const h of collideTileBox(m.x, m.y, 24, 24)) {
-              if (m.vy > 0) {
-                m.y = h.r * TILE - 24;
-                m.vy = 0;
+            if (m.y > m.emergeY) {
+              m.y = Math.max(m.emergeY, m.y - 60 * dt);
+            } else if (m.kind === 'mushroom') {
+              m.vy = Math.min(500, m.vy + 980 * dt);
+              m.x += m.vx * dt;
+              for (const h of collideTileBox(m.x, m.y, 26, 26)) {
+                if (m.vx > 0) m.x = h.c * TILE - 26;
+                else m.x = (h.c + 1) * TILE;
+                m.vx *= -1;
               }
+              m.y += m.vy * dt;
+              for (const h of collideTileBox(m.x, m.y, 26, 26)) {
+                if (m.vy > 0) {
+                  m.y = h.r * TILE - 26;
+                  m.vy = 0;
+                }
+              }
+              if (m.y > H + 20) m.alive = false;
             }
-            if (m.y > H + 20) m.alive = false;
 
             if (
               m.alive &&
-              p.x < m.x + 24 &&
+              p.x < m.x + 26 &&
               p.x + p.w > m.x &&
-              p.y < m.y + 24 &&
+              p.y < m.y + 26 &&
               p.y + p.h > m.y
             ) {
               m.alive = false;
               g.hits += 1;
-              if (!p.big) {
+              if (m.kind === 'mushroom') {
+                if (!p.big) {
+                  p.big = true;
+                  p.y -= 14;
+                  p.h = 44;
+                }
+              } else {
                 p.big = true;
-                p.y -= 14;
-                p.h = 42;
+                p.fire = true;
+                p.h = 44;
+                setIsFireState(true);
               }
-              addScore(1000, m.x + 12, m.y, '#4ade80');
+              addScore(1000, m.x + 13, m.y, '#4ade80');
               sound.marioPowerUp();
             }
           }
 
+          // Fireballs update
+          const nextFireballs: Fireball[] = [];
+          for (const fb of g.fireballs) {
+            fb.life -= dt;
+            if (fb.life <= 0) continue;
+            fb.vy = Math.min(480, fb.vy + 1150 * dt);
+            fb.x += fb.vx * dt;
+            const xh = collideTileBox(fb.x, fb.y, 10, 10);
+            if (xh.length > 0) continue; // fizzle on wall
+            fb.y += fb.vy * dt;
+            for (const yh of collideTileBox(fb.x, fb.y, 10, 10)) {
+              if (fb.vy > 0) {
+                fb.y = yh.r * TILE - 10;
+                fb.vy = -290;
+              } else {
+                fb.y = (yh.r + 1) * TILE;
+                fb.vy = 60;
+              }
+            }
+            if (fb.y > H + 10) continue;
+
+            let hitEnemy = false;
+            for (const e of g.enemies) {
+              if (!e.alive || e.state === 'squashed') continue;
+              if (fb.x < e.x + e.w && fb.x + 10 > e.x && fb.y < e.y + e.h && fb.y + 10 > e.y) {
+                e.alive = false;
+                hitEnemy = true;
+                g.hits += 1;
+                addScore(200, e.x + 14, e.y, '#ff8800');
+                sound.marioStomp();
+                break;
+              }
+            }
+            if (!hitEnemy) nextFireballs.push(fb);
+          }
+          g.fireballs = nextFireballs;
+
           // Enemies update
           for (const e of g.enemies) {
             if (!e.alive) continue;
-            // Only activate enemies near camera
-            if (e.x > g.camX + W + 160 || e.x < g.camX - 240) continue;
+            if (e.x > g.camX + W + 180 || e.x < g.camX - 240) continue;
 
             if (e.state === 'squashed') {
               e.timer -= dt;
@@ -729,7 +1056,6 @@ export default function MarioArena({
               continue;
             }
 
-            // Sliding shell knocks out other enemies
             if (e.state === 'shell_slide') {
               for (const other of g.enemies) {
                 if (other.id === e.id || !other.alive || other.state === 'squashed') continue;
@@ -741,30 +1067,29 @@ export default function MarioArena({
                 ) {
                   other.alive = false;
                   g.hits += 1;
-                  addScore(200, other.x + 12, other.y, '#22d3ee');
+                  addScore(200, other.x + 14, other.y, '#22d3ee');
                   sound.marioStomp();
                 }
               }
             }
 
-            // Player vs Enemy
             if (
-              p.x < e.x + e.w - 2 &&
-              p.x + p.w > e.x + 2 &&
+              p.x < e.x + e.w - 3 &&
+              p.x + p.w > e.x + 3 &&
               p.y < e.y + e.h &&
               p.y + p.h > e.y
             ) {
               const stomping = p.vy > 20 && p.y + p.h - p.vy * dt <= e.y + e.h * 0.55;
               if (e.state === 'shell_idle') {
                 e.state = 'shell_slide';
-                e.vx = p.x + p.w / 2 < e.x + e.w / 2 ? 290 : -290;
+                e.vx = p.x + p.w / 2 < e.x + e.w / 2 ? 310 : -310;
                 sound.marioStomp();
               } else if (stomping) {
-                p.vy = -340;
+                p.vy = -345;
                 p.stompCombo += 1;
                 g.hits += 1;
                 const pts = Math.min(800, 100 * Math.pow(2, p.stompCombo - 1));
-                addScore(pts, e.x + 12, e.y, '#22d3ee');
+                addScore(pts, e.x + 14, e.y, '#22d3ee');
                 sound.marioStomp();
                 if (e.kind === 'goomba') {
                   e.state = 'squashed';
@@ -774,7 +1099,7 @@ export default function MarioArena({
                   e.state = 'shell_idle';
                   e.vx = 0;
                   e.h = 22;
-                  e.y += 8;
+                  e.y += 14;
                 }
               } else {
                 killPlayer();
@@ -782,13 +1107,22 @@ export default function MarioArena({
             }
           }
 
-          // Camera follow
           const targetCam = Math.max(0, Math.min(g.cols * TILE - W, p.x - W * 0.38));
           g.camX += (targetCam - g.camX) * Math.min(1, dt * 10);
         }
       }
 
-      // Update popups & particles
+      // Animations
+      g.bumps = g.bumps.filter((b) => {
+        b.timer -= dt;
+        return b.timer > 0;
+      });
+      g.popCoins = g.popCoins.filter((pc) => {
+        pc.y += pc.vy * dt;
+        pc.vy += 900 * dt;
+        pc.life -= dt;
+        return pc.life > 0;
+      });
       g.popups = g.popups.filter((pop) => {
         pop.y -= 34 * dt;
         pop.life -= dt;
@@ -807,27 +1141,41 @@ export default function MarioArena({
       ctx.fillStyle = def.sky;
       ctx.fillRect(0, 0, W, H);
 
-      // Background clouds & hills (parallax)
-      ctx.fillStyle = def.isNight ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.85)';
+      // Clouds & Hills
+      ctx.fillStyle = def.isNight ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.9)';
       for (let i = 0; i < 8; i++) {
-        const cx = ((i * 260 - g.camX * 0.35) % (W + 220)) - 60;
-        const cy = 48 + (i % 3) * 32;
-        ctx.fillRect(cx, cy, 48, 16);
-        ctx.fillRect(cx + 10, cy - 10, 28, 12);
+        const cx = ((i * 270 - g.camX * 0.35) % (W + 240)) - 70;
+        const cy = 52 + (i % 3) * 30;
+        ctx.fillRect(cx, cy, 52, 16);
+        ctx.fillRect(cx + 12, cy - 10, 28, 12);
       }
 
       if (!def.isNight) {
         ctx.fillStyle = '#22c55e';
         for (let i = 0; i < 7; i++) {
-          const hx = ((i * 320 - g.camX * 0.5) % (W + 260)) - 80;
+          const hx = ((i * 330 - g.camX * 0.5) % (W + 260)) - 80;
           ctx.beginPath();
-          ctx.arc(hx + 50, 10 * TILE, 54, Math.PI, 0);
+          ctx.arc(hx + 52, 10 * TILE, 54, Math.PI, 0);
           ctx.fill();
         }
       }
 
       ctx.save();
       ctx.translate(-Math.round(g.camX), 0);
+
+      // Castle behind flagpole!
+      const castleX = (g.flagCol + 4) * TILE;
+      const castleY = 6 * TILE;
+      ctx.fillStyle = def.brickColor;
+      ctx.fillRect(castleX, castleY + 32, 96, 96);
+      ctx.fillRect(castleX + 16, castleY, 64, 32);
+      // Battlements
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(castleX + 36, castleY + 80, 24, 48);
+      for (let bx = 0; bx < 96; bx += 24) {
+        ctx.fillStyle = def.brickColor;
+        ctx.fillRect(castleX + bx, castleY + 22, 14, 10);
+      }
 
       // Tiles
       const startCol = Math.max(0, Math.floor(g.camX / TILE));
@@ -840,152 +1188,149 @@ export default function MarioArena({
         for (let c = startCol; c <= endCol; c++) {
           const ch = row[c];
           if (!ch || ch === '.') continue;
+          const bump = g.bumps.find((b) => b.r === r && b.c === c);
+          const bumpOff = bump ? -Math.sin((bump.timer / 0.14) * Math.PI) * 8 : 0;
           const tx = c * TILE;
-          const ty = r * TILE;
+          const ty = r * TILE + bumpOff;
 
           if (ch === '#') {
             ctx.fillStyle = def.groundColor;
             ctx.fillRect(tx, ty, TILE, TILE);
             ctx.fillStyle = def.groundTop;
-            ctx.fillRect(tx, ty, TILE, 5);
-            ctx.fillStyle = 'rgba(0,0,0,0.22)';
-            ctx.fillRect(tx, ty + 16, TILE, 2);
-            ctx.fillRect(tx + 15, ty + 5, 2, 11);
+            ctx.fillRect(tx, ty, TILE, 4);
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(tx, ty + 15, TILE, 2);
+            ctx.fillRect(tx + 15, ty + 4, 2, 11);
+            ctx.fillRect(tx + 7, ty + 17, 2, 15);
+            ctx.fillRect(tx + 24, ty + 17, 2, 15);
           } else if (ch === 'B') {
             ctx.fillStyle = def.brickColor;
             ctx.fillRect(tx, ty, TILE, TILE);
-            ctx.fillStyle = 'rgba(255,255,255,0.18)';
+            ctx.fillStyle = def.groundTop;
             ctx.fillRect(tx, ty, TILE, 3);
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.fillStyle = '#000000';
             ctx.fillRect(tx, ty + 15, TILE, 2);
             ctx.fillRect(tx + 15, ty, 2, 15);
             ctx.fillRect(tx + 7, ty + 17, 2, 15);
             ctx.fillRect(tx + 24, ty + 17, 2, 15);
           } else if (ch === '?' || ch === 'M') {
-            ctx.fillStyle = shimmer ? '#facc15' : '#f59e0b';
+            ctx.fillStyle = shimmer ? '#fbd000' : '#f59e0b';
             ctx.fillRect(tx, ty, TILE, TILE);
-            ctx.strokeStyle = '#78350f';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
             ctx.fillStyle = '#78350f';
+            ctx.fillRect(tx, ty, TILE, 2);
+            ctx.fillRect(tx, ty + TILE - 2, TILE, 2);
+            ctx.fillRect(tx, ty, 2, TILE);
+            ctx.fillRect(tx + TILE - 2, ty, 2, TILE);
+            ctx.fillRect(tx + 4, ty + 4, 2, 2);
+            ctx.fillRect(tx + TILE - 6, ty + 4, 2, 2);
+            ctx.fillRect(tx + 4, ty + TILE - 6, 2, 2);
+            ctx.fillRect(tx + TILE - 6, ty + TILE - 6, 2, 2);
             ctx.font = 'bold 20px "JetBrains Mono", monospace';
             ctx.textAlign = 'center';
             ctx.fillText('?', tx + 16, ty + 23);
           } else if (ch === 'U') {
-            ctx.fillStyle = '#78350f';
+            ctx.fillStyle = '#92400e';
             ctx.fillRect(tx, ty, TILE, TILE);
-            ctx.strokeStyle = '#451a03';
+            ctx.strokeStyle = '#000000';
             ctx.lineWidth = 2;
             ctx.strokeRect(tx + 1, ty + 1, TILE - 2, TILE - 2);
           } else if (ch === 'T' || ch === 't' || ch === 'P' || ch === 'p') {
-            ctx.fillStyle = '#16a34a';
+            ctx.fillStyle = '#43b047';
             ctx.fillRect(tx, ty, TILE, TILE);
-            ctx.fillStyle = '#4ade80';
-            ctx.fillRect(tx + 4, ty, 6, TILE);
+            ctx.fillStyle = '#80d010';
+            ctx.fillRect(tx + 4, ty, 7, TILE);
             ctx.fillStyle = '#14532d';
-            ctx.fillRect(tx + TILE - 4, ty, 4, TILE);
+            ctx.fillRect(tx + TILE - 6, ty, 6, TILE);
             if (ch === 'T' || ch === 't') {
-              ctx.fillStyle = '#15803d';
-              ctx.fillRect(tx - 2, ty, TILE + 4, 10);
+              ctx.fillStyle = '#43b047';
+              ctx.fillRect(tx - 2, ty, TILE + 4, 12);
+              ctx.fillStyle = '#80d010';
+              ctx.fillRect(tx + 2, ty + 2, 8, 8);
+              ctx.strokeStyle = '#000000';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(tx - 2, ty, TILE + 4, 12);
             }
           } else if (ch === 'C') {
-            const cw = shimmer ? 12 : 6;
-            ctx.fillStyle = '#facc15';
-            ctx.fillRect(tx + 16 - cw / 2, ty + 7, cw, 18);
-            ctx.fillStyle = '#fef08a';
-            ctx.fillRect(tx + 16 - cw / 4, ty + 10, Math.max(2, cw / 2), 12);
+            const cw = shimmer ? 14 : 6;
+            ctx.fillStyle = '#fbd000';
+            ctx.fillRect(tx + 16 - cw / 2, ty + 6, cw, 20);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(tx + 16 - cw / 4, ty + 9, Math.max(2, cw / 3), 12);
           } else if (ch === 'F') {
             ctx.fillStyle = '#e2e8f0';
             ctx.fillRect(tx + 14, ty, 4, TILE);
-            if (r === 2) {
-              ctx.fillStyle = '#4ade80';
-              ctx.beginPath();
-              ctx.arc(tx + 16, ty, 6, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = '#ef4444';
-              ctx.fillRect(tx - 8, ty + 4, 22, 16);
+            if (r === 2 || r === 1 || r === 3) {
+              if (!row[c - 1] || g.grid[r - 1]?.[c] !== 'F') {
+                ctx.fillStyle = '#43b047';
+                ctx.beginPath();
+                ctx.arc(tx + 16, ty, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#e52521';
+                ctx.fillRect(tx - 10, ty + 4, 24, 16);
+              }
             }
           }
         }
       }
 
-      // Mushrooms
-      for (const m of g.mushrooms) {
-        if (!m.alive) continue;
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(Math.round(m.x), Math.round(m.y), 24, 13);
+      // Popping coins
+      for (const pc of g.popCoins) {
+        ctx.fillStyle = '#fbd000';
+        ctx.fillRect(Math.round(pc.x + 2), Math.round(pc.y), 12, 18);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(m.x + 4), Math.round(m.y + 3), 5, 5);
-        ctx.fillRect(Math.round(m.x + 15), Math.round(m.y + 3), 5, 5);
-        ctx.fillStyle = '#fde68a';
-        ctx.fillRect(Math.round(m.x + 4), Math.round(m.y + 13), 16, 11);
+        ctx.fillRect(Math.round(pc.x + 5), Math.round(pc.y + 3), 4, 10);
+      }
+
+      // Power-ups (Mushroom & Fire Flower)
+      for (const m of g.powerups) {
+        if (!m.alive) continue;
+        drawSprite(
+          ctx,
+          m.kind === 'mushroom' ? MUSHROOM_SPRITE : FLOWER_SPRITE,
+          m.x,
+          m.y,
+          26,
+          26,
+          false,
+        );
       }
 
       // Enemies
+      const animB = Math.floor(now / 180) % 2 === 1;
       for (const e of g.enemies) {
         if (!e.alive) continue;
-        const ex = Math.round(e.x);
-        const ey = Math.round(e.y);
         if (e.kind === 'goomba') {
           if (e.state === 'squashed') {
-            ctx.fillStyle = '#92400e';
-            ctx.fillRect(ex, ey + 14, e.w, 10);
+            ctx.fillStyle = '#6b3e11';
+            ctx.fillRect(Math.round(e.x), Math.round(e.y + 18), e.w, 10);
           } else {
-            ctx.fillStyle = '#92400e';
-            ctx.fillRect(ex + 2, ey, e.w - 4, 14);
-            ctx.fillStyle = '#fde68a';
-            ctx.fillRect(ex + 5, ey + 14, e.w - 10, 6);
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(ex + 5, ey + 6, 4, 4);
-            ctx.fillRect(ex + 15, ey + 6, 4, 4);
-            ctx.fillRect(ex + 2, ey + 20, 7, 4);
-            ctx.fillRect(ex + 15, ey + 20, 7, 4);
+            drawSprite(ctx, animB ? GOOMBA_B : GOOMBA_A, e.x, e.y, e.w, e.h, false);
           }
+        } else if (e.state === 'shell_idle' || e.state === 'shell_slide') {
+          drawSprite(ctx, KOOPA_SHELL, e.x, e.y, e.w, e.h, false);
         } else {
-          // Koopa
-          if (e.state === 'shell_idle' || e.state === 'shell_slide') {
-            ctx.fillStyle = '#16a34a';
-            ctx.fillRect(ex, ey + 2, e.w, 18);
-            ctx.fillStyle = '#fde047';
-            ctx.fillRect(ex + 4, ey + 16, e.w - 8, 4);
-          } else {
-            ctx.fillStyle = '#16a34a';
-            ctx.fillRect(ex + 2, ey + 8, e.w - 4, 16);
-            ctx.fillStyle = '#fde047';
-            ctx.fillRect(ex + (e.vx < 0 ? 0 : 12), ey, 12, 12);
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(ex + (e.vx < 0 ? 3 : 17), ey + 3, 3, 3);
-            ctx.fillStyle = '#f97316';
-            ctx.fillRect(ex + 3, ey + 24, 7, 6);
-            ctx.fillRect(ex + 14, ey + 24, 7, 6);
-          }
+          drawSprite(ctx, KOOPA_SPRITE, e.x, e.y, e.w, e.h, e.vx > 0);
         }
+      }
+
+      // Fireballs
+      for (const fb of g.fireballs) {
+        ctx.fillStyle = '#ff8800';
+        ctx.beginPath();
+        ctx.arc(Math.round(fb.x + 5), Math.round(fb.y + 5), 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fbd000';
+        ctx.fillRect(Math.round(fb.x + 3), Math.round(fb.y + 3), 4, 4);
       }
 
       // Mario
       if (p.invulnTimer <= 0 || Math.floor(p.invulnTimer * 14) % 2 === 0) {
-        const px = Math.round(p.x);
-        const py = Math.round(p.y);
-        // Hat & head
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(px + 2, py, p.w - 4, 6);
-        ctx.fillStyle = '#fed7aa';
-        ctx.fillRect(px + 3, py + 6, p.w - 6, p.big ? 12 : 8);
-        // Eye
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(px + (p.facing > 0 ? p.w - 8 : 5), py + 8, 3, 3);
-        // Overalls
-        ctx.fillStyle = '#2563eb';
-        ctx.fillRect(px + 2, py + (p.big ? 18 : 14), p.w - 4, p.big ? 16 : 9);
-        // Shirt sleeves
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(px, py + (p.big ? 18 : 14), 4, 6);
-        ctx.fillRect(px + p.w - 4, py + (p.big ? 18 : 14), 4, 6);
-        // Boots
-        ctx.fillStyle = '#78350f';
-        const stepOff = !p.onGround ? 2 : Math.floor(p.animFrame) % 2 === 0 ? 0 : 3;
-        ctx.fillRect(px + 2, py + p.h - 5 - stepOff, 7, 5);
-        ctx.fillRect(px + p.w - 9, py + p.h - 5 - (3 - stepOff), 7, 5);
+        const sprite = !p.onGround
+          ? MARIO_JUMP
+          : Math.abs(p.vx) > 15 && Math.floor(p.animFrame) % 2 === 1
+            ? MARIO_WALK
+            : MARIO_IDLE;
+        drawSprite(ctx, sprite, p.x, p.y, p.w, p.h, p.facing < 0, p.fire);
       }
 
       // Particles & Popups
@@ -1009,16 +1354,16 @@ export default function MarioArena({
       ctx.fillRect(0, 0, W, 38);
       ctx.font = 'bold 13px "JetBrains Mono", monospace';
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = '#ffffff';
       ctx.fillText(`MARIO ${g.score.toString().padStart(6, '0')}`, 14, 24);
-      ctx.fillStyle = '#facc15';
+      ctx.fillStyle = '#fbd000';
       ctx.fillText(`COINS ×${String(g.coins).padStart(2, '0')}`, 170, 24);
       ctx.fillStyle = '#22d3ee';
       ctx.fillText(`WORLD ${g.loopCount + 1}-${(g.levelIdx % LEVELS.length) + 1}`, 315, 24);
       ctx.fillStyle = '#fb7185';
       ctx.fillText(`♥ ×${Math.max(0, g.lives)}`, 445, 24);
       ctx.textAlign = 'right';
-      ctx.fillStyle = g.timeLeft <= 30 ? '#ef4444' : '#f8fafc';
+      ctx.fillStyle = g.timeLeft <= 30 ? '#e52521' : '#ffffff';
       ctx.fillText(`TIME ${String(Math.max(0, Math.ceil(g.timeLeft))).padStart(3, '0')}`, W - 14, 24);
 
       rafId = requestAnimationFrame(step);
@@ -1091,20 +1436,20 @@ export default function MarioArena({
           <div className="arena-overlay">
             <div className="overlay-card">
               <div className="overlay-badge">
-                <Sparkles size={14} /> PLATEFORME 8-BIT · 3 MONDES
+                <Sparkles size={14} /> NES 8-BIT · 3 MONDES
               </div>
-              <h2>Super Mario Retro</h2>
+              <h2>Super Mario Bros</h2>
               <p>
-                Saute sur les <strong>Goombas</strong> et <strong>Koopas</strong>, frappe les
-                blocs <strong>?</strong> pour récupérer des pièces et le{' '}
-                <strong>Super Champignon</strong>, et atteins le drapeau avant la fin du chrono !
+                Saute sur les <strong>Goombas</strong> et <strong>Koopas</strong>, attrape le{' '}
+                <strong>Super Champignon</strong> et la <strong>Fleur de Feu</strong>, et atteins le
+                drapeau du château !
               </p>
               <button type="button" className="btn-primary btn-lg" onClick={startGame}>
                 <Play size={18} /> START WORLD 1-1
               </button>
               <p className="galaxia-keys-hint">
-                Clavier : <code>←</code> <code>→</code> ou <code>A</code> <code>D</code> pour
-                courir • <code>Espace</code> / <code>↑</code> pour sauter • <code>Shift</code> sprint
+                Clavier : <code>←</code> <code>→</code> ou <code>A</code> <code>D</code> •{' '}
+                <code>Espace</code> saut • <code>Shift</code> / <code>X</code> sprint & feu
               </p>
             </div>
           </div>
@@ -1242,25 +1587,48 @@ export default function MarioArena({
             ▶
           </button>
         </div>
-        <button
-          type="button"
-          className="arcade-btn fire"
-          onPointerDown={() => {
-            if (!keysRef.current.jump) jumpPressedThisFrameRef.current = true;
-            keysRef.current.jump = true;
-          }}
-          onPointerUp={() => {
-            keysRef.current.jump = false;
-          }}
-          onPointerLeave={() => {
-            keysRef.current.jump = false;
-          }}
-          onPointerCancel={() => {
-            keysRef.current.jump = false;
-          }}
-        >
-          JUMP
-        </button>
+        <div className="galaxia-pad-move">
+          {isFireState && (
+            <button
+              type="button"
+              className="arcade-btn"
+              onPointerDown={() => {
+                if (!keysRef.current.fire) firePressedRef.current = true;
+                keysRef.current.fire = true;
+              }}
+              onPointerUp={() => {
+                keysRef.current.fire = false;
+              }}
+              onPointerLeave={() => {
+                keysRef.current.fire = false;
+              }}
+              onPointerCancel={() => {
+                keysRef.current.fire = false;
+              }}
+            >
+              🔥
+            </button>
+          )}
+          <button
+            type="button"
+            className="arcade-btn fire"
+            onPointerDown={() => {
+              if (!keysRef.current.jump) jumpPressedRef.current = true;
+              keysRef.current.jump = true;
+            }}
+            onPointerUp={() => {
+              keysRef.current.jump = false;
+            }}
+            onPointerLeave={() => {
+              keysRef.current.jump = false;
+            }}
+            onPointerCancel={() => {
+              keysRef.current.jump = false;
+            }}
+          >
+            JUMP
+          </button>
+        </div>
       </div>
     </section>
   );
