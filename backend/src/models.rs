@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const VALID_MODES: [&str; 9] = [
+pub const VALID_MODES: [&str; 11] = [
     "sprint30",
     "classic60",
     "survival",
@@ -10,6 +10,8 @@ pub const VALID_MODES: [&str; 9] = [
     "mario_speedrun",
     "subway_classic",
     "subway_turbo",
+    "farm_classic",
+    "farm_rush",
 ];
 
 pub fn is_valid_mode(mode: &str) -> bool {

@@ -4,6 +4,7 @@ import {
   Gamepad2,
   LogIn,
   Rocket,
+  Tractor,
   TrainFront,
   Trophy,
   User as UserIcon,
@@ -36,6 +37,7 @@ import GameArena from './components/GameArena';
 import GalaxiaArena from './components/GalaxiaArena';
 import MarioArena from './components/MarioArena';
 import SubwayArena from './components/SubwayArena';
+import FarmFrenzyArena from './components/FarmFrenzyArena';
 import LeaderboardPanel from './components/LeaderboardPanel';
 import ProfilePanel from './components/ProfilePanel';
 
@@ -281,10 +283,29 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`game-switch-btn ${game === 'farm' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('farm');
+                  if (!mode.startsWith('farm_')) setMode('farm_classic');
+                }}
+              >
+                <Tractor size={16} />
+                <span>
+                  <strong>Farm Frenzy</strong>
+                  <small>Ferme & Gestion • Horizontal</small>
+                </span>
+              </button>
+              <button
+                type="button"
                 className={`game-switch-btn ${game === 'pulsestrike' ? 'active' : ''}`}
                 onClick={() => {
                   setGame('pulsestrike');
-                  if (mode.startsWith('galaxia_') || mode.startsWith('mario_') || mode.startsWith('subway_')) {
+                  if (
+                    mode.startsWith('galaxia_') ||
+                    mode.startsWith('mario_') ||
+                    mode.startsWith('subway_') ||
+                    mode.startsWith('farm_')
+                  ) {
                     setMode('sprint30');
                   }
                 }}
@@ -318,6 +339,15 @@ export default function App() {
                 />
               ) : game === 'subway' ? (
                 <SubwayArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  highScore={champion?.best_score ?? 0}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              ) : game === 'farm' ? (
+                <FarmFrenzyArena
                   mode={mode}
                   onModeChange={setMode}
                   highScore={champion?.best_score ?? 0}

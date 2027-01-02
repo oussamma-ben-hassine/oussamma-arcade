@@ -1,4 +1,4 @@
-export type GameId = 'pulsestrike' | 'galaxia' | 'mario' | 'subway';
+export type GameId = 'pulsestrike' | 'galaxia' | 'mario' | 'subway' | 'farm';
 
 export type GameMode =
   | 'sprint30'
@@ -9,7 +9,9 @@ export type GameMode =
   | 'mario_classic'
   | 'mario_speedrun'
   | 'subway_classic'
-  | 'subway_turbo';
+  | 'subway_turbo'
+  | 'farm_classic'
+  | 'farm_rush';
 
 export interface ModeConfig {
   id: GameMode;
@@ -102,6 +104,24 @@ export const GAME_MODES: ModeConfig[] = [
     description: 'Départ haute vitesse, trafic dense et multiplicateur accéléré.',
     durationSec: null,
     lives: 1,
+  },
+  {
+    id: 'farm_classic',
+    game: 'farm',
+    label: 'Farm Frenzy · Campagne',
+    shortLabel: '5 NIV',
+    description: '5 niveaux de ferme : poules, moutons, vaches, ours et usines.',
+    durationSec: null,
+    lives: null,
+  },
+  {
+    id: 'farm_rush',
+    game: 'farm',
+    label: 'Farm Frenzy · Rush 3m',
+    shortLabel: '3m',
+    description: '3 minutes pour bâtir la ferme la plus rentable possible !',
+    durationSec: 180,
+    lives: null,
   },
 ];
 

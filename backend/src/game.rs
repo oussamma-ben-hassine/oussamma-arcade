@@ -240,12 +240,19 @@ pub async fn submit_score_handler(
         | "mario_classic"
         | "mario_speedrun"
         | "subway_classic"
-        | "subway_turbo" => 20_000,
+        | "subway_turbo"
+        | "farm_classic"
+        | "farm_rush" => 20_000,
         _ => 1200,
     };
     let max_pts_per_hit = match mode.as_str() {
         "galaxia_slow" | "galaxia_fast" => 2_000,
-        "mario_classic" | "mario_speedrun" | "subway_classic" | "subway_turbo" => 10_000,
+        "mario_classic"
+        | "mario_speedrun"
+        | "subway_classic"
+        | "subway_turbo"
+        | "farm_classic"
+        | "farm_rush" => 10_000,
         _ => 5_000,
     };
     if input.hits > max_reasonable_hits || input.score > (input.hits.max(1) * max_pts_per_hit) {
