@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Crosshair,
   LogIn,
+  Rocket,
   Trophy,
   User as UserIcon,
   Volume2,
@@ -11,6 +12,7 @@ import {
 import type {
   AuthProviders,
   FinishedRun,
+  GameId,
   GameMode,
   LeaderboardResponse,
   MyStatsResponse,
@@ -29,6 +31,7 @@ import {
 } from './lib/api';
 import { sound } from './lib/audio';
 import GameArena from './components/GameArena';
+import GalaxiaArena from './components/GalaxiaArena';
 import LeaderboardPanel from './components/LeaderboardPanel';
 import ProfilePanel from './components/ProfilePanel';
 
@@ -36,7 +39,8 @@ type Tab = 'play' | 'leaderboard' | 'profile';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('play');
-  const [mode, setMode] = useState<GameMode>('sprint30');
+  const [game, setGame] = useState<GameId>('galaxia');
+  const [mode, setMode] = useState<GameMode>('galaxia_slow');
   const [muted, setMuted] = useState(false);
 
   const [providers, setProviders] = useState<AuthProviders | null>(null);
@@ -165,7 +169,7 @@ export default function App() {
             <Crosshair size={20} />
           </span>
           <span className="brand-text">
-            <strong>PulseStrike</strong>
+            <strong>Oussamma Arcade</strong>
             <small>arcade.oussamma.tn</small>
           </span>
         </button>
@@ -227,14 +231,57 @@ export default function App() {
 
       <main className="main-content">
         {tab === 'play' && (
-          <div className="play-grid">
-            <GameArena
-              mode={mode}
-              onModeChange={setMode}
-              isAuthenticated={Boolean(user)}
-              onLoginClick={handleLoginClick}
-              onRunFinished={handleRunFinished}
-            />
+          <>
+            <div className="game-switcher">
+              <button
+                type="button"
+                className={`game-switch-btn ${game === 'galaxia' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('galaxia');
+                  if (!mode.startsWith('galaxia_')) setMode('galaxia_slow');
+                }}
+              >
+                <Rocket size={16} />
+                <span>
+                  <strong>Galaxia Classic</strong>
+                  <small>Retro Space Shooter 80s</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`game-switch-btn ${game === 'pulsestrike' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('pulsestrike');
+                  if (mode.startsWith('galaxia_')) setMode('sprint30');
+                }}
+              >
+                <Crosshair size={16} />
+                <span>
+                  <strong>PulseStrike</strong>
+                  <small>Cibles rapides & réflexes</small>
+                </span>
+              </button>
+            </div>
+
+            <div className="play-grid">
+              {game === 'galaxia' ? (
+                <GalaxiaArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  highScore={champion?.best_score ?? 0}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              ) : (
+                <GameArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              )}
 
             <aside className="side-panel">
               <div className="side-card">
@@ -306,6 +353,7 @@ export default function App() {
               )}
             </aside>
           </div>
+          </>
         )}
 
         {tab === 'leaderboard' && (

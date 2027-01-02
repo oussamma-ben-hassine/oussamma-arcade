@@ -421,7 +421,7 @@ export default function GameArena({
     <div className="game-layout">
       {/* Mode selector */}
       <div className="mode-bar">
-        {GAME_MODES.map((m) => (
+        {GAME_MODES.filter((m) => m.game === 'pulsestrike').map((m) => (
           <button
             key={m.id}
             type="button"

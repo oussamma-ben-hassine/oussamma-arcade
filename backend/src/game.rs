@@ -235,9 +235,14 @@ pub async fn submit_score_handler(
     let max_reasonable_hits = match mode.as_str() {
         "sprint30" => 240,
         "classic60" => 480,
+        "galaxia_slow" | "galaxia_fast" => 10_000,
         _ => 1200,
     };
-    if input.hits > max_reasonable_hits || input.score > (input.hits.max(1) * 5000) {
+    let max_pts_per_hit = match mode.as_str() {
+        "galaxia_slow" | "galaxia_fast" => 2_000,
+        _ => 5_000,
+    };
+    if input.hits > max_reasonable_hits || input.score > (input.hits.max(1) * max_pts_per_hit) {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
             "Score rejeté par la vérification anti-triche.",

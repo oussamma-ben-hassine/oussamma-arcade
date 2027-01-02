@@ -1,7 +1,15 @@
-export type GameMode = 'sprint30' | 'classic60' | 'survival';
+export type GameId = 'pulsestrike' | 'galaxia';
+
+export type GameMode =
+  | 'sprint30'
+  | 'classic60'
+  | 'survival'
+  | 'galaxia_slow'
+  | 'galaxia_fast';
 
 export interface ModeConfig {
   id: GameMode;
+  game: GameId;
   label: string;
   shortLabel: string;
   description: string;
@@ -12,6 +20,7 @@ export interface ModeConfig {
 export const GAME_MODES: ModeConfig[] = [
   {
     id: 'sprint30',
+    game: 'pulsestrike',
     label: 'Sprint 30s',
     shortLabel: '30s',
     description: 'Vitesse max, 30 secondes pour tout exploser.',
@@ -20,6 +29,7 @@ export const GAME_MODES: ModeConfig[] = [
   },
   {
     id: 'classic60',
+    game: 'pulsestrike',
     label: 'Classique 60s',
     shortLabel: '60s',
     description: '60s avec cibles bonus dorées et bombes à éviter.',
@@ -28,9 +38,28 @@ export const GAME_MODES: ModeConfig[] = [
   },
   {
     id: 'survival',
+    game: 'pulsestrike',
     label: 'Survie',
     shortLabel: '∞',
     description: '3 vies, difficulté croissante. Combien tiendras-tu ?',
+    durationSec: null,
+    lives: 3,
+  },
+  {
+    id: 'galaxia_slow',
+    game: 'galaxia',
+    label: 'Galaxia · Normal',
+    shortLabel: 'SLOW',
+    description: 'Arcade rétro années 80 : 3 vies, vagues d’aliens et piqués classiques.',
+    durationSec: null,
+    lives: 3,
+  },
+  {
+    id: 'galaxia_fast',
+    game: 'galaxia',
+    label: 'Galaxia · Turbo',
+    shortLabel: 'FAST',
+    description: 'Rythme arcade rapide : piqués plus agressifs et tirs accélérés.',
     durationSec: null,
     lives: 3,
   },

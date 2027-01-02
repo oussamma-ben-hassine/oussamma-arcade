@@ -1,6 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-pub const VALID_MODES: [&str; 3] = ["sprint30", "classic60", "survival"];
+pub const VALID_MODES: [&str; 5] = [
+    "sprint30",
+    "classic60",
+    "survival",
+    "galaxia_slow",
+    "galaxia_fast",
+];
 
 pub fn is_valid_mode(mode: &str) -> bool {
     VALID_MODES.contains(&mode)
