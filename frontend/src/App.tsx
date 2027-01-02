@@ -4,6 +4,7 @@ import {
   Gamepad2,
   LogIn,
   Rocket,
+  TrainFront,
   Trophy,
   User as UserIcon,
   Volume2,
@@ -34,6 +35,7 @@ import { sound } from './lib/audio';
 import GameArena from './components/GameArena';
 import GalaxiaArena from './components/GalaxiaArena';
 import MarioArena from './components/MarioArena';
+import SubwayArena from './components/SubwayArena';
 import LeaderboardPanel from './components/LeaderboardPanel';
 import ProfilePanel from './components/ProfilePanel';
 
@@ -265,10 +267,26 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`game-switch-btn ${game === 'subway' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('subway');
+                  if (!mode.startsWith('subway_')) setMode('subway_classic');
+                }}
+              >
+                <TrainFront size={16} />
+                <span>
+                  <strong>Subway Surfers</strong>
+                  <small>3 Voies 3D • Endless Runner</small>
+                </span>
+              </button>
+              <button
+                type="button"
                 className={`game-switch-btn ${game === 'pulsestrike' ? 'active' : ''}`}
                 onClick={() => {
                   setGame('pulsestrike');
-                  if (mode.startsWith('galaxia_') || mode.startsWith('mario_')) setMode('sprint30');
+                  if (mode.startsWith('galaxia_') || mode.startsWith('mario_') || mode.startsWith('subway_')) {
+                    setMode('sprint30');
+                  }
                 }}
               >
                 <Crosshair size={16} />
@@ -291,6 +309,15 @@ export default function App() {
                 />
               ) : game === 'mario' ? (
                 <MarioArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  highScore={champion?.best_score ?? 0}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              ) : game === 'subway' ? (
+                <SubwayArena
                   mode={mode}
                   onModeChange={setMode}
                   highScore={champion?.best_score ?? 0}

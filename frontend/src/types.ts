@@ -1,4 +1,4 @@
-export type GameId = 'pulsestrike' | 'galaxia' | 'mario';
+export type GameId = 'pulsestrike' | 'galaxia' | 'mario' | 'subway';
 
 export type GameMode =
   | 'sprint30'
@@ -7,7 +7,9 @@ export type GameMode =
   | 'galaxia_slow'
   | 'galaxia_fast'
   | 'mario_classic'
-  | 'mario_speedrun';
+  | 'mario_speedrun'
+  | 'subway_classic'
+  | 'subway_turbo';
 
 export interface ModeConfig {
   id: GameMode;
@@ -82,6 +84,24 @@ export const GAME_MODES: ModeConfig[] = [
     description: 'Course contre la montre : physique accélérée et bonus de temps.',
     durationSec: null,
     lives: 3,
+  },
+  {
+    id: 'subway_classic',
+    game: 'subway',
+    label: 'Subway · Classique',
+    shortLabel: 'SURF',
+    description: '3 voies 3D : trains, hoverboards, aimant, jetpack et pièces.',
+    durationSec: null,
+    lives: 1,
+  },
+  {
+    id: 'subway_turbo',
+    game: 'subway',
+    label: 'Subway · Turbo',
+    shortLabel: 'MAX',
+    description: 'Départ haute vitesse, trafic dense et multiplicateur accéléré.',
+    durationSec: null,
+    lives: 1,
   },
 ];
 
