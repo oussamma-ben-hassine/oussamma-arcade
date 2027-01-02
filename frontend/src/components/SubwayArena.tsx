@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import {
   Crosshair,
   LogIn,
@@ -28,30 +29,27 @@ interface SubwayArenaProps {
 type Phase = 'idle' | 'playing' | 'paused' | 'ended';
 type PowerKind = 'magnet' | 'jetpack' | 'sneakers' | 'x2';
 
-const W = 480;
-const H = 600;
-const HORIZON_Y = 148;
-const GROUND_Y = H - 28;
-const PLAYER_Z = 4.2;
-const TRAIN_H = 1.45; // world units height
+const LANE_X = 2.5;
+const TRAIN_H = 2.45;
+const TRAIN_W = 2.05;
 
 interface Obstacle {
   id: number;
   kind: 'train' | 'ramp_train' | 'low_barrier' | 'high_barrier';
-  lane: number; // -1, 0, 1
-  z: number; // front z
+  lane: number;
+  z: number; // front edge (closest to camera, moves toward +Z)
   length: number;
-  speed: number; // relative extra speed toward camera
-  color: string;
-  accent: string;
+  extraSpeed: number;
+  mesh: THREE.Group;
 }
 
 interface Coin {
   id: number;
   lane: number;
-  y: number; // world height above ground
+  y: number;
   z: number;
   collected: boolean;
+  mesh: THREE.Mesh;
 }
 
 interface PowerUpItem {
@@ -61,25 +59,7 @@ interface PowerUpItem {
   y: number;
   z: number;
   collected: boolean;
-}
-
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  color: string;
-  life: number;
-  size: number;
-}
-
-function project(lanePos: number, worldY: number, z: number) {
-  const depth = Math.max(0.2, z);
-  const scale = 1 / (1 + depth * 0.13);
-  const sy = HORIZON_Y + (GROUND_Y - HORIZON_Y) * scale - worldY * 115 * scale;
-  const laneSpacing = 128 * scale;
-  const sx = W / 2 + lanePos * laneSpacing;
-  return { sx, sy, scale };
+  mesh: THREE.Group;
 }
 
 export default function SubwayArena({
@@ -94,7 +74,7 @@ export default function SubwayArena({
   const activeMode = mode.startsWith('subway_') ? mode : 'subway_classic';
   const isTurbo = activeMode === 'subway_turbo';
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [hudScore, setHudScore] = useState(0);
   const [hudCoins, setHudCoins] = useState(0);
@@ -123,7 +103,7 @@ export default function SubwayArena({
   const isTurboRef = useRef<boolean>(isTurbo);
   isTurboRef.current = isTurbo;
 
-  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastTapRef = useRef<number>(0);
 
   const gameRef = useRef({
@@ -148,14 +128,12 @@ export default function SubwayArena({
     obstacles: [] as Obstacle[],
     coinItems: [] as Coin[],
     powerItems: [] as PowerUpItem[],
-    particles: [] as Particle[],
-    nextSpawnZ: 28,
+    nextSpawnZ: -28,
     seq: 1,
-    trackScroll: 0,
     runAnim: 0,
-    guardOffset: 0.9,
     startTimeMs: 0,
     activeMode: activeMode as GameMode,
+    resetRequested: false,
   });
 
   const moveLane = useCallback((dir: -1 | 1) => {
@@ -172,20 +150,17 @@ export default function SubwayArena({
     if (phaseRef.current !== 'playing') return;
     const g = gameRef.current;
     if (g.jetpackTimer > 0) return;
-
-    // Check floor height under player (ground or train roof)
     let floorY = 0;
     for (const ob of g.obstacles) {
       if ((ob.kind === 'train' || ob.kind === 'ramp_train') && ob.lane === g.lane) {
-        if (PLAYER_Z >= ob.z - 0.5 && PLAYER_Z <= ob.z + ob.length + 0.5 && g.y >= TRAIN_H - 0.25) {
+        if (ob.z >= -ob.length - 0.6 && ob.z <= 0.6 && g.y >= TRAIN_H - 0.35) {
           floorY = Math.max(floorY, TRAIN_H);
         }
       }
     }
-
-    if (g.y <= floorY + 0.08) {
+    if (g.y <= floorY + 0.1) {
       g.rollTimer = 0;
-      g.vy = g.sneakersTimer > 0 ? 9.8 : 7.6;
+      g.vy = g.sneakersTimer > 0 ? 15.8 : 12.2;
       sound.subwayWhoosh(true);
     }
   }, []);
@@ -194,9 +169,7 @@ export default function SubwayArena({
     if (phaseRef.current !== 'playing') return;
     const g = gameRef.current;
     if (g.jetpackTimer > 0) return;
-    if (g.y > 0.1) {
-      g.vy = -14; // fast slam down!
-    }
+    if (g.y > 0.15) g.vy = -24;
     g.rollTimer = 0.65;
     sound.subwayWhoosh(false);
   }, []);
@@ -268,14 +241,10 @@ export default function SubwayArena({
     g.sneakersTimer = 0;
     g.x2Timer = 0;
     g.boardTimer = 0;
-    g.obstacles = [];
-    g.coinItems = [];
-    g.powerItems = [];
-    g.particles = [];
-    g.nextSpawnZ = 24;
-    g.guardOffset = 1.2;
+    g.nextSpawnZ = -26;
     g.startTimeMs = performance.now();
     g.activeMode = activeMode;
+    g.resetRequested = true;
 
     setHudScore(0);
     setHudCoins(0);
@@ -288,7 +257,7 @@ export default function SubwayArena({
     sound.subwayPowerup();
   }, [activeMode]);
 
-  // Keyboard controls
+  // Keyboard bindings
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phaseRef.current !== 'playing' && phaseRef.current !== 'paused') return;
@@ -315,158 +284,506 @@ export default function SubwayArena({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [moveLane, triggerJump, triggerRoll, triggerHoverboard]);
 
-  // Main 60fps 3D Loop
+  // === THREE.JS WEBGL 3D SCENE ===
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const container = mountRef.current;
+    if (!container) return;
 
-    let rafId = 0;
-    let lastTime = performance.now();
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#38bdf8');
+    scene.fog = new THREE.Fog('#bae6fd', 42, 96);
+
+    const camera = new THREE.PerspectiveCamera(62, 480 / 600, 0.1, 130);
+    camera.position.set(0, 3.6, 5.6);
+    camera.lookAt(0, 1.4, -12);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(480, 600, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.className = 'galaxia-canvas';
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#334155', 0.95);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fffbeb', 1.15);
+    dirLight.position.set(12, 24, 14);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 70;
+    dirLight.shadow.camera.left = -16;
+    dirLight.shadow.camera.right = 16;
+    dirLight.shadow.camera.top = 20;
+    dirLight.shadow.camera.bottom = -20;
+    scene.add(dirLight);
+
+    // Ground & 3 Track Beds
+    const groundGeo = new THREE.PlaneGeometry(24, 140);
+    const groundMat = new THREE.MeshLambertMaterial({ color: '#334155' });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -45);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const ballastGeo = new THREE.PlaneGeometry(2.15, 140);
+    const ballastMat = new THREE.MeshLambertMaterial({ color: '#1e293b' });
+    const railGeo = new THREE.BoxGeometry(0.08, 0.08, 140);
+    const railMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.7, roughness: 0.3 });
+
+    for (const lane of [-1, 0, 1]) {
+      const bed = new THREE.Mesh(ballastGeo, ballastMat);
+      bed.rotation.x = -Math.PI / 2;
+      bed.position.set(lane * LANE_X, 0.01, -45);
+      bed.receiveShadow = true;
+      scene.add(bed);
+
+      for (const rOff of [-0.65, 0.65]) {
+        const rail = new THREE.Mesh(railGeo, railMat);
+        rail.position.set(lane * LANE_X + rOff, 0.05, -45);
+        scene.add(rail);
+      }
+    }
+
+    // Scrolling Sleepers
+    const sleeperGroup = new THREE.Group();
+    const sleeperGeo = new THREE.BoxGeometry(1.65, 0.05, 0.28);
+    const sleeperMat = new THREE.MeshLambertMaterial({ color: '#78350f' });
+    for (let z = 6; z > -92; z -= 2) {
+      for (const lane of [-1, 0, 1]) {
+        const s = new THREE.Mesh(sleeperGeo, sleeperMat);
+        s.position.set(lane * LANE_X, 0.025, z);
+        sleeperGroup.add(s);
+      }
+    }
+    scene.add(sleeperGroup);
+
+    // Side Brick Walls + Graffiti Panels + Overhead Catenary Arches
+    const wallGroup = new THREE.Group();
+    const wallGeo = new THREE.BoxGeometry(1.2, 4.2, 110);
+    const wallMat = new THREE.MeshLambertMaterial({ color: '#9a3412' });
+    const leftWall = new THREE.Mesh(wallGeo, wallMat);
+    leftWall.position.set(-4.9, 2.1, -40);
+    wallGroup.add(leftWall);
+    const rightWall = new THREE.Mesh(wallGeo, wallMat);
+    rightWall.position.set(4.9, 2.1, -40);
+    wallGroup.add(rightWall);
+
+    const grafColors = ['#ec4899', '#22d3ee', '#facc15', '#a3e635'];
+    const grafGeo = new THREE.PlaneGeometry(5.5, 2.2);
+    const archGroup = new THREE.Group();
+    const pillarGeo = new THREE.BoxGeometry(0.22, 4.6, 0.22);
+    const beamGeo = new THREE.BoxGeometry(9.6, 0.22, 0.22);
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.5, roughness: 0.4 });
+
+    for (let i = 0; i < 6; i++) {
+      const z = 4 - i * 16;
+      const gMat = new THREE.MeshBasicMaterial({ color: grafColors[i % grafColors.length] });
+      const lg = new THREE.Mesh(grafGeo, gMat);
+      lg.rotation.y = Math.PI / 2;
+      lg.position.set(-4.28, 2.0, z);
+      archGroup.add(lg);
+
+      const rg = new THREE.Mesh(grafGeo, gMat);
+      rg.rotation.y = -Math.PI / 2;
+      rg.position.set(4.28, 2.0, z);
+      archGroup.add(rg);
+
+      const lp = new THREE.Mesh(pillarGeo, steelMat);
+      lp.position.set(-4.2, 2.3, z);
+      archGroup.add(lp);
+      const rp = new THREE.Mesh(pillarGeo, steelMat);
+      rp.position.set(4.2, 2.3, z);
+      archGroup.add(rp);
+      const bm = new THREE.Mesh(beamGeo, steelMat);
+      bm.position.set(0, 4.6, z);
+      archGroup.add(bm);
+    }
+    scene.add(wallGroup);
+    scene.add(archGroup);
+
+    // Distant City Skyline
+    const cityColors = ['#0284c7', '#0369a1', '#1d4ed8', '#1e40af'];
+    for (let i = 0; i < 16; i++) {
+      const bh = 8 + (i % 4) * 5;
+      const bMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, bh, 5.5),
+        new THREE.MeshLambertMaterial({ color: cityColors[i % cityColors.length] }),
+      );
+      const side = i % 2 === 0 ? -1 : 1;
+      bMesh.position.set(side * (9 + (i % 3) * 4), bh / 2, -25 - i * 5);
+      scene.add(bMesh);
+    }
+
+    // === 3D ARTICULATED JAKE CHARACTER ===
+    const jake = new THREE.Group();
+    const skinMat = new THREE.MeshLambertMaterial({ color: '#fed7aa' });
+    const capMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
+    const hoodieMat = new THREE.MeshLambertMaterial({ color: '#0ea5e9' });
+    const jeansMat = new THREE.MeshLambertMaterial({ color: '#1d4ed8' });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), hoodieMat);
+    torso.position.y = 1.05;
+    torso.castShadow = true;
+    jake.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), skinMat);
+    head.position.y = 1.62;
+    head.castShadow = true;
+    jake.add(head);
+
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+    cap.position.y = 1.66;
+    jake.add(cap);
+
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), hoodieMat);
+    leftArm.position.set(-0.44, 1.02, 0);
+    jake.add(leftArm);
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.62, 0.18), hoodieMat);
+    rightArm.position.set(0.44, 1.02, 0);
+    jake.add(rightArm);
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), jeansMat);
+    leftLeg.position.set(-0.17, 0.38, 0);
+    jake.add(leftLeg);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.22), jeansMat);
+    rightLeg.position.set(0.17, 0.38, 0);
+    jake.add(rightLeg);
+
+    const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), shoeMat);
+    leftShoe.position.set(0, -0.32, -0.04);
+    leftLeg.add(leftShoe);
+    const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), shoeMat);
+    rightShoe.position.set(0, -0.32, -0.04);
+    rightLeg.add(rightShoe);
+
+    // Hoverboard mesh
+    const boardMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 0.1, 1.7),
+      new THREE.MeshStandardMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.4 }),
+    );
+    boardMesh.position.y = 0.06;
+    boardMesh.visible = false;
+    jake.add(boardMesh);
+
+    // Jetpack mesh
+    const jetpackMesh = new THREE.Group();
+    const tankGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.55, 10);
+    const tankMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.6 });
+    const tL = new THREE.Mesh(tankGeo, tankMat);
+    tL.position.set(-0.16, 1.05, 0.24);
+    const tR = new THREE.Mesh(tankGeo, tankMat);
+    tR.position.set(0.16, 1.05, 0.24);
+    const flameGeo = new THREE.ConeGeometry(0.12, 0.45, 8);
+    const flameMat = new THREE.MeshBasicMaterial({ color: '#f97316' });
+    const fL = new THREE.Mesh(flameGeo, flameMat);
+    fL.rotation.x = Math.PI;
+    fL.position.set(-0.16, 0.58, 0.24);
+    const fR = new THREE.Mesh(flameGeo, flameMat);
+    fR.rotation.x = Math.PI;
+    fR.position.set(0.16, 0.58, 0.24);
+    jetpackMesh.add(tL, tR, fL, fR);
+    jetpackMesh.visible = false;
+    jake.add(jetpackMesh);
+
+    scene.add(jake);
+
+    // Inspector & Dog chasing behind at start
+    const chaserGroup = new THREE.Group();
+    const inspBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 1.1, 0.4),
+      new THREE.MeshLambertMaterial({ color: '#1e3a8a' }),
+    );
+    inspBody.position.set(-0.3, 0.75, 2.2);
+    const inspHead = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 10), skinMat);
+    inspHead.position.set(-0.3, 1.5, 2.2);
+    const dogBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.36, 0.7),
+      new THREE.MeshLambertMaterial({ color: '#92400e' }),
+    );
+    dogBody.position.set(0.45, 0.3, 2.1);
+    chaserGroup.add(inspBody, inspHead, dogBody);
+    scene.add(chaserGroup);
+
+    // Shared geometries for dynamic entities
+    const coinGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.1, 14);
+    coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      emissive: '#ca8a04',
+      emissiveIntensity: 0.35,
+      metalness: 0.5,
+      roughness: 0.25,
+    });
+
+    const createTrainMesh = (length: number, isRamp: boolean, colorHex: string, accentHex: string) => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(TRAIN_W, TRAIN_H - 0.18, length),
+        new THREE.MeshLambertMaterial({ color: colorHex }),
+      );
+      body.position.set(0, (TRAIN_H - 0.18) / 2, -length / 2);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      grp.add(body);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(TRAIN_W * 0.92, 0.2, length),
+        new THREE.MeshLambertMaterial({ color: '#e2e8f0' }),
+      );
+      roof.position.set(0, TRAIN_H - 0.08, -length / 2);
+      roof.receiveShadow = true;
+      grp.add(roof);
+
+      // Front windshield & headlights (facing +Z toward camera)
+      const wind = new THREE.Mesh(
+        new THREE.PlaneGeometry(TRAIN_W * 0.76, 0.7),
+        new THREE.MeshBasicMaterial({ color: '#0f172a' }),
+      );
+      wind.position.set(0, TRAIN_H * 0.68, 0.01);
+      grp.add(wind);
+
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(TRAIN_W + 0.02, 0.24, length + 0.02),
+        new THREE.MeshLambertMaterial({ color: accentHex }),
+      );
+      stripe.position.set(0, TRAIN_H * 0.38, -length / 2);
+      grp.add(stripe);
+
+      const hlGeo = new THREE.CircleGeometry(0.16, 10);
+      const hlMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
+      const hl1 = new THREE.Mesh(hlGeo, hlMat);
+      hl1.position.set(-0.56, 0.45, 0.02);
+      const hl2 = new THREE.Mesh(hlGeo, hlMat);
+      hl2.position.set(0.56, 0.45, 0.02);
+      grp.add(hl1, hl2);
+
+      if (isRamp) {
+        const rampLen = 3.2;
+        const ramp = new THREE.Mesh(
+          new THREE.BoxGeometry(TRAIN_W * 0.92, 0.16, rampLen),
+          new THREE.MeshLambertMaterial({ color: '#facc15' }),
+        );
+        ramp.rotation.x = Math.atan2(TRAIN_H, rampLen);
+        ramp.position.set(0, TRAIN_H / 2, rampLen / 2);
+        grp.add(ramp);
+      }
+
+      return grp;
+    };
+
+    const createBarrierMesh = (isHigh: boolean) => {
+      const grp = new THREE.Group();
+      if (!isHigh) {
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(2.0, 0.65, 0.24),
+          new THREE.MeshLambertMaterial({ color: '#ef4444' }),
+        );
+        bar.position.y = 0.72;
+        bar.castShadow = true;
+        grp.add(bar);
+        const legGeo = new THREE.BoxGeometry(0.16, 0.55, 0.24);
+        const legMat = new THREE.MeshLambertMaterial({ color: '#cbd5e1' });
+        const l1 = new THREE.Mesh(legGeo, legMat);
+        l1.position.set(-0.8, 0.27, 0);
+        const l2 = new THREE.Mesh(legGeo, legMat);
+        l2.position.set(0.8, 0.27, 0);
+        grp.add(l1, l2);
+      } else {
+        const postGeo = new THREE.BoxGeometry(0.16, 2.3, 0.2);
+        const postMat = new THREE.MeshLambertMaterial({ color: '#cbd5e1' });
+        const p1 = new THREE.Mesh(postGeo, postMat);
+        p1.position.set(-0.92, 1.15, 0);
+        const p2 = new THREE.Mesh(postGeo, postMat);
+        p2.position.set(0.92, 1.15, 0);
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 0.78, 0.24),
+          new THREE.MeshLambertMaterial({ color: '#facc15' }),
+        );
+        sign.position.y = 1.95;
+        sign.castShadow = true;
+        grp.add(p1, p2, sign);
+      }
+      return grp;
+    };
 
     const spawnPattern = (zStart: number) => {
       const g = gameRef.current;
       const lanes = [-1, 0, 1];
-      const trainThemes = [
-        { color: '#2563eb', accent: '#60a5fa' },
-        { color: '#dc2626', accent: '#fbbf24' },
-        { color: '#16a34a', accent: '#86efac' },
+      const themes = [
+        { c: '#2563eb', a: '#60a5fa' },
+        { c: '#dc2626', a: '#fbbf24' },
+        { c: '#16a34a', a: '#86efac' },
       ];
-
-      // Pick 1 or 2 lanes to block
-      const pattern = Math.random();
-      if (pattern < 0.42) {
-        // Trains in 1 or 2 lanes, maybe with a ramp!
-        const blockedCount = Math.random() < 0.45 ? 2 : 1;
-        const shuffled = [...lanes].sort(() => Math.random() - 0.5);
-        for (let i = 0; i < blockedCount; i++) {
-          const lane = shuffled[i];
-          const isRamp = Math.random() < 0.45;
-          const theme = trainThemes[Math.floor(Math.random() * trainThemes.length)];
+      const r = Math.random();
+      if (r < 0.45) {
+        const blocked = Math.random() < 0.45 ? 2 : 1;
+        const shuf = [...lanes].sort(() => Math.random() - 0.5);
+        for (let i = 0; i < blocked; i++) {
+          const lane = shuf[i];
+          const isRamp = Math.random() < 0.48;
+          const th = themes[Math.floor(Math.random() * themes.length)];
           const len = 14 + Math.random() * 6;
+          const mesh = createTrainMesh(len, isRamp, th.c, th.a);
+          mesh.position.set(lane * LANE_X, 0, zStart);
+          scene.add(mesh);
           g.obstacles.push({
             id: g.seq++,
             kind: isRamp ? 'ramp_train' : 'train',
             lane,
             z: zStart,
             length: len,
-            speed: isRamp ? 0 : Math.random() < 0.35 ? 6 : 0,
-            color: theme.color,
-            accent: theme.accent,
+            extraSpeed: isRamp ? 0 : Math.random() < 0.35 ? 6 : 0,
+            mesh,
           });
-          // Roof coins!
           if (isRamp || Math.random() < 0.5) {
-            for (let cz = 2; cz < len - 2; cz += 2.5) {
+            for (let cz = -2; cz > -len + 2; cz -= 2.4) {
+              const cm = new THREE.Mesh(coinGeo, coinMat);
+              cm.position.set(lane * LANE_X, TRAIN_H + 0.55, zStart + cz);
+              scene.add(cm);
               g.coinItems.push({
                 id: g.seq++,
                 lane,
-                y: TRAIN_H + 0.45,
+                y: TRAIN_H + 0.55,
                 z: zStart + cz,
                 collected: false,
+                mesh: cm,
               });
             }
           }
         }
-        // Coin trail in free lane
-        const freeLane = shuffled[blockedCount];
-        if (freeLane !== undefined) {
-          for (let cz = 0; cz < 12; cz += 2.4) {
+        const free = shuf[blocked];
+        if (free !== undefined) {
+          for (let cz = 0; cz > -12; cz -= 2.4) {
+            const cm = new THREE.Mesh(coinGeo, coinMat);
+            cm.position.set(free * LANE_X, 0.55, zStart + cz);
+            scene.add(cm);
             g.coinItems.push({
               id: g.seq++,
-              lane: freeLane,
-              y: 0.45,
+              lane: free,
+              y: 0.55,
               z: zStart + cz,
               collected: false,
+              mesh: cm,
             });
           }
         }
-        g.nextSpawnZ = zStart + 24;
-      } else if (pattern < 0.78) {
-        // Low or high barriers across 2 lanes
-        const shuffled = [...lanes].sort(() => Math.random() - 0.5);
+        g.nextSpawnZ = zStart - 25;
+      } else if (r < 0.8) {
+        const shuf = [...lanes].sort(() => Math.random() - 0.5);
         for (let i = 0; i < 2; i++) {
           const isHigh = Math.random() < 0.45;
+          const mesh = createBarrierMesh(isHigh);
+          mesh.position.set(shuf[i] * LANE_X, 0, zStart);
+          scene.add(mesh);
           g.obstacles.push({
             id: g.seq++,
             kind: isHigh ? 'high_barrier' : 'low_barrier',
-            lane: shuffled[i],
+            lane: shuf[i],
             z: zStart,
-            length: 1.2,
-            speed: 0,
-            color: isHigh ? '#eab308' : '#ef4444',
-            accent: '#ffffff',
+            length: 0.6,
+            extraSpeed: 0,
+            mesh,
           });
         }
-        // Arc of coins over barrier
-        for (let i = -2; i <= 2; i++) {
-          g.coinItems.push({
-            id: g.seq++,
-            lane: shuffled[0],
-            y: 1.15 - Math.abs(i) * 0.18,
-            z: zStart + i * 1.4,
-            collected: false,
-          });
-        }
-        g.nextSpawnZ = zStart + 18;
+        g.nextSpawnZ = zStart - 19;
       } else {
-        // Coin wave + occasional PowerUp!
         const lane = lanes[Math.floor(Math.random() * 3)];
-        for (let cz = 0; cz < 10; cz += 2.2) {
+        for (let cz = 0; cz > -10; cz -= 2.2) {
+          const cm = new THREE.Mesh(coinGeo, coinMat);
+          cm.position.set(lane * LANE_X, 0.55, zStart + cz);
+          scene.add(cm);
           g.coinItems.push({
             id: g.seq++,
             lane,
-            y: 0.45,
+            y: 0.55,
             z: zStart + cz,
             collected: false,
+            mesh: cm,
           });
         }
-        if (Math.random() < 0.55) {
+        if (Math.random() < 0.6) {
           const kinds: PowerKind[] = ['magnet', 'jetpack', 'sneakers', 'x2'];
           const kind = kinds[Math.floor(Math.random() * kinds.length)];
           const pLane = lanes[(lanes.indexOf(lane) + 1) % 3];
+          const pGrp = new THREE.Group();
+          const col =
+            kind === 'magnet'
+              ? '#ef4444'
+              : kind === 'jetpack'
+                ? '#f97316'
+                : kind === 'sneakers'
+                  ? '#22c55e'
+                  : '#2563eb';
+          const orb = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.45, 0),
+            new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45 }),
+          );
+          pGrp.add(orb);
+          pGrp.position.set(pLane * LANE_X, 0.8, zStart - 4);
+          scene.add(pGrp);
           g.powerItems.push({
             id: g.seq++,
             kind,
             lane: pLane,
-            y: 0.6,
-            z: zStart + 4,
+            y: 0.8,
+            z: zStart - 4,
             collected: false,
+            mesh: pGrp,
           });
         }
-        g.nextSpawnZ = zStart + 17;
+        g.nextSpawnZ = zStart - 18;
       }
     };
 
     const spawnSkyCoins = () => {
       const g = gameRef.current;
-      for (let z = 14; z <= 68; z += 3.2) {
-        const lane = Math.floor(Math.sin(z * 0.25) * 1.4);
-        const clampedLane = Math.max(-1, Math.min(1, lane));
+      for (let z = -14; z >= -68; z -= 3) {
+        const lane = Math.max(-1, Math.min(1, Math.round(Math.sin(z * 0.25))));
+        const cm = new THREE.Mesh(coinGeo, coinMat);
+        cm.position.set(lane * LANE_X, 4.2, z);
+        scene.add(cm);
         g.coinItems.push({
           id: g.seq++,
-          lane: clampedLane,
-          y: 2.55,
+          lane,
+          y: 4.2,
           z,
           collected: false,
+          mesh: cm,
         });
       }
     };
 
-    const step = (now: number) => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
       const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
 
       const g = gameRef.current;
-      const currentPhase = phaseRef.current;
 
-      if (currentPhase === 'playing') {
-        // Speed ramp
-        const maxSpd = isTurboRef.current ? 46 : 39;
+      if (g.resetRequested) {
+        g.resetRequested = false;
+        for (const ob of g.obstacles) scene.remove(ob.mesh);
+        for (const c of g.coinItems) scene.remove(c.mesh);
+        for (const p of g.powerItems) scene.remove(p.mesh);
+        g.obstacles = [];
+        g.coinItems = [];
+        g.powerItems = [];
+      }
+
+      if (phaseRef.current === 'playing') {
+        const maxSpd = isTurboRef.current ? 46 : 38;
         g.speed = Math.min(maxSpd, g.speed + dt * (isTurboRef.current ? 0.45 : 0.3));
         g.distance += g.speed * dt;
-        g.trackScroll = (g.trackScroll + g.speed * dt) % 4;
-        g.runAnim += dt * g.speed * 0.45;
+        g.runAnim += dt * g.speed * 0.55;
         g.baseMult = (isTurboRef.current ? 2 : 1) + Math.floor(g.distance / 280);
         const totalMult = g.baseMult * (g.x2Timer > 0 ? 2 : 1);
         g.score += g.speed * dt * totalMult * 1.4;
@@ -481,7 +798,6 @@ export default function SubwayArena({
         if (g.sneakersTimer > 0) g.sneakersTimer = Math.max(0, g.sneakersTimer - dt);
         if (g.x2Timer > 0) g.x2Timer = Math.max(0, g.x2Timer - dt);
         if (g.boardTimer > 0) g.boardTimer = Math.max(0, g.boardTimer - dt);
-        if (g.guardOffset > 0.15) g.guardOffset = Math.max(0.15, g.guardOffset - dt * 0.25);
 
         setActivePowers({
           magnet: Math.ceil(g.magnetTimer),
@@ -491,29 +807,31 @@ export default function SubwayArena({
           board: Math.ceil(g.boardTimer),
         });
 
-        // Smooth lane interpolation
-        g.visualLane += (g.lane - g.visualLane) * Math.min(1, dt * 16);
+        // Scroll sleepers & arches
+        sleeperGroup.position.z = (sleeperGroup.position.z + g.speed * dt) % 2;
+        archGroup.position.z = (archGroup.position.z + g.speed * dt) % 16;
 
-        // Vertical physics / Jetpack
+        // Smooth lane
+        g.visualLane += (g.lane - g.visualLane) * Math.min(1, dt * 15);
+
+        // Vertical physics
         if (g.jetpackTimer > 0) {
-          g.y += (2.5 - g.y) * Math.min(1, dt * 7);
+          g.y += (4.0 - g.y) * Math.min(1, dt * 7);
           g.vy = 0;
         } else {
           let floorY = 0;
           for (const ob of g.obstacles) {
             if ((ob.kind === 'train' || ob.kind === 'ramp_train') && ob.lane === g.lane) {
-              const inTrainZ = PLAYER_Z >= ob.z - 0.3 && PLAYER_Z <= ob.z + ob.length + 0.3;
-              if (inTrainZ) {
-                if (ob.kind === 'ramp_train' && PLAYER_Z < ob.z + 2.8) {
-                  const rampFrac = Math.max(0, Math.min(1, (PLAYER_Z - ob.z) / 2.8));
-                  floorY = Math.max(floorY, rampFrac * TRAIN_H);
-                } else if (g.y >= TRAIN_H - 0.35) {
-                  floorY = Math.max(floorY, TRAIN_H);
-                }
+              const inTrain = ob.z >= -0.4 && ob.z - ob.length <= 0.4;
+              if (ob.kind === 'ramp_train' && ob.z >= 0 && ob.z <= 3.2) {
+                const frac = Math.max(0, Math.min(1, (3.2 - ob.z) / 3.2));
+                floorY = Math.max(floorY, frac * TRAIN_H);
+              } else if (inTrain && g.y >= TRAIN_H - 0.4) {
+                floorY = Math.max(floorY, TRAIN_H);
               }
             }
           }
-          g.vy -= 21 * dt;
+          g.vy -= 34 * dt;
           g.y += g.vy * dt;
           if (g.y <= floorY) {
             g.y = floorY;
@@ -522,30 +840,34 @@ export default function SubwayArena({
         }
 
         // Spawn ahead
-        g.nextSpawnZ -= g.speed * dt;
-        while (g.nextSpawnZ < 82) {
-          spawnPattern(Math.max(58, g.nextSpawnZ));
+        g.nextSpawnZ += g.speed * dt;
+        while (g.nextSpawnZ > -85) {
+          spawnPattern(Math.min(-60, g.nextSpawnZ));
         }
 
         // Move & check Obstacles
         const nextObs: Obstacle[] = [];
         let crashed = false;
         for (const ob of g.obstacles) {
-          ob.z -= (g.speed + ob.speed) * dt;
-          if (ob.z + ob.length < -2) continue;
+          ob.z += (g.speed + ob.extraSpeed) * dt;
+          ob.mesh.position.z = ob.z;
+          if (ob.z - ob.length > 8) {
+            scene.remove(ob.mesh);
+            continue;
+          }
 
           if (g.jetpackTimer <= 0 && g.invulnTimer <= 0 && ob.lane === g.lane) {
-            const zHit = PLAYER_Z >= ob.z - 0.45 && PLAYER_Z <= ob.z + ob.length - 0.2;
+            const zHit = ob.z >= -0.45 && ob.z - ob.length <= 0.45;
             if (zHit) {
               let hit = false;
               if (ob.kind === 'train') {
                 if (g.y < TRAIN_H - 0.35) hit = true;
               } else if (ob.kind === 'ramp_train') {
-                if (PLAYER_Z > ob.z + 2.8 && g.y < TRAIN_H - 0.35) hit = true;
+                if (ob.z > 0.3 && g.y < TRAIN_H - 0.35) hit = true;
               } else if (ob.kind === 'low_barrier') {
-                if (g.y < 0.68) hit = true;
+                if (g.y < 1.05) hit = true;
               } else if (ob.kind === 'high_barrier') {
-                if (g.rollTimer <= 0 && g.y < 0.95) hit = true;
+                if (g.rollTimer <= 0 && g.y < 1.65) hit = true;
               }
 
               if (hit) {
@@ -553,19 +875,8 @@ export default function SubwayArena({
                   g.boardTimer = 0;
                   g.invulnTimer = 1.6;
                   sound.subwayCrash(true);
-                  // Shockwave clears nearby obstacles!
-                  for (let k = 0; k < 24; k++) {
-                    g.particles.push({
-                      x: W / 2 + g.visualLane * 100,
-                      y: GROUND_Y - 60,
-                      vx: (Math.random() - 0.5) * 320,
-                      vy: (Math.random() - 0.5) * 280,
-                      color: k % 2 === 0 ? '#22d3ee' : '#facc15',
-                      life: 0.5,
-                      size: 5,
-                    });
-                  }
-                  continue; // destroy obstacle
+                  scene.remove(ob.mesh);
+                  continue;
                 } else {
                   crashed = true;
                   sound.subwayCrash(false);
@@ -576,25 +887,27 @@ export default function SubwayArena({
           nextObs.push(ob);
         }
         g.obstacles = nextObs;
-        if (crashed) {
-          finishGame();
-        }
+        if (crashed) finishGame();
 
-        // Move & collect Coins
+        // Coins
         const nextCoins: Coin[] = [];
         for (const c of g.coinItems) {
-          c.z -= g.speed * dt;
-          if (c.z < -2 || c.collected) continue;
-
-          if (g.magnetTimer > 0 && c.z < 18) {
+          c.z += g.speed * dt;
+          c.mesh.rotation.y += dt * 4.5;
+          if (g.magnetTimer > 0 && c.z > -16 && c.z < 2) {
             c.lane += (g.lane - c.lane) * Math.min(1, dt * 12);
-            c.y += (g.y + 0.45 - c.y) * Math.min(1, dt * 12);
+            c.y += (g.y + 0.8 - c.y) * Math.min(1, dt * 12);
           }
+          c.mesh.position.set(c.lane * LANE_X, c.y, c.z);
 
+          if (c.z > 6 || c.collected) {
+            scene.remove(c.mesh);
+            continue;
+          }
           if (
-            Math.abs(c.z - PLAYER_Z) < 1.25 &&
+            Math.abs(c.z) < 1.2 &&
             Math.abs(c.lane - g.visualLane) < 0.65 &&
-            Math.abs(c.y - (g.y + 0.45)) < 0.95
+            Math.abs(c.y - (g.y + 0.8)) < 1.2
           ) {
             c.collected = true;
             g.coins += 1;
@@ -608,21 +921,27 @@ export default function SubwayArena({
             } else {
               sound.subwayCoin();
             }
+            scene.remove(c.mesh);
             continue;
           }
           nextCoins.push(c);
         }
         g.coinItems = nextCoins;
 
-        // Move & collect PowerUps
+        // PowerUps
         const nextPowers: PowerUpItem[] = [];
         for (const p of g.powerItems) {
-          p.z -= g.speed * dt;
-          if (p.z < -2 || p.collected) continue;
+          p.z += g.speed * dt;
+          p.mesh.rotation.y += dt * 3;
+          p.mesh.position.set(p.lane * LANE_X, p.y + Math.sin(now * 0.005) * 0.18, p.z);
+          if (p.z > 6 || p.collected) {
+            scene.remove(p.mesh);
+            continue;
+          }
           if (
-            Math.abs(p.z - PLAYER_Z) < 1.3 &&
+            Math.abs(p.z) < 1.25 &&
             Math.abs(p.lane - g.visualLane) < 0.65 &&
-            Math.abs(p.y - (g.y + 0.5)) < 1.0
+            Math.abs(p.y - (g.y + 0.8)) < 1.3
           ) {
             p.collected = true;
             if (p.kind === 'magnet') g.magnetTimer = 8;
@@ -632,6 +951,7 @@ export default function SubwayArena({
             } else if (p.kind === 'sneakers') g.sneakersTimer = 8;
             else if (p.kind === 'x2') g.x2Timer = 8;
             sound.subwayPowerup();
+            scene.remove(p.mesh);
             continue;
           }
           nextPowers.push(p);
@@ -639,543 +959,53 @@ export default function SubwayArena({
         g.powerItems = nextPowers;
       }
 
-      // Particles
-      g.particles = g.particles.filter((pt) => {
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.life -= dt;
-        return pt.life > 0;
-      });
+      // Animate Jake & Camera
+      jake.position.set(g.visualLane * LANE_X, g.y, 0);
+      jake.scale.y = g.rollTimer > 0 ? 0.52 : 1;
+      jake.visible = g.invulnTimer <= 0 || Math.floor(g.invulnTimer * 14) % 2 === 0;
+      boardMesh.visible = g.boardTimer > 0;
+      jetpackMesh.visible = g.jetpackTimer > 0;
 
-      // === RENDER 3D SUBWAY SURFERS WORLD ===
-      // Sunny vibrant sky gradient
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-      skyGrad.addColorStop(0, '#0ea5e9');
-      skyGrad.addColorStop(0.65, '#38bdf8');
-      skyGrad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, W, HORIZON_Y);
+      const swing = g.y > 0.15 || g.rollTimer > 0 ? 0 : Math.sin(g.runAnim) * 0.65;
+      leftLeg.rotation.x = swing;
+      rightLeg.rotation.x = -swing;
+      leftArm.rotation.x = -swing * 0.8;
+      rightArm.rotation.x = swing * 0.8;
 
-      // Fluffy clouds
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      for (let i = 0; i < 4; i++) {
-        const cx = ((i * 145 + now * 0.008) % (W + 100)) - 50;
-        const cy = 54 + (i % 2) * 20;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-        ctx.arc(cx + 16, cy - 6, 20, 0, Math.PI * 2);
-        ctx.arc(cx + 34, cy, 15, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      chaserGroup.visible = g.distance < 110;
+      chaserGroup.position.x = g.visualLane * LANE_X;
 
-      // Colorful city skyline silhouette
-      const buildings = [
-        { h: 34, c: '#0284c7' },
-        { h: 64, c: '#0369a1' },
-        { h: 46, c: '#0ea5e9' },
-        { h: 78, c: '#1d4ed8' },
-        { h: 52, c: '#0284c7' },
-        { h: 70, c: '#0369a1' },
-        { h: 40, c: '#0ea5e9' },
-        { h: 74, c: '#1e40af' },
-        { h: 56, c: '#0284c7' },
-        { h: 42, c: '#0369a1' },
-      ];
-      buildings.forEach((b, i) => {
-        ctx.fillStyle = b.c;
-        ctx.fillRect(i * 48, HORIZON_Y - b.h, 45, b.h);
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.35)';
-        for (let wy = HORIZON_Y - b.h + 8; wy < HORIZON_Y - 8; wy += 12) {
-          ctx.fillRect(i * 48 + 8, wy, 6, 6);
-          ctx.fillRect(i * 48 + 26, wy, 6, 6);
-        }
-      });
+      camera.position.x += (g.visualLane * LANE_X * 0.55 - camera.position.x) * Math.min(1, dt * 8);
+      camera.position.y += (3.6 + g.y * 0.72 - camera.position.y) * Math.min(1, dt * 8);
+      camera.lookAt(g.visualLane * LANE_X * 0.35, 1.3 + g.y * 0.55, -14);
 
-      // Gravel ground base
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
-
-      // Left & Right Brick Graffiti Walls
-      const drawWall = (isLeft: boolean) => {
-        const xFar = isLeft ? W / 2 - 48 : W / 2 + 48;
-        const xNear = isLeft ? 0 : W;
-        ctx.fillStyle = '#9a3412';
-        ctx.beginPath();
-        ctx.moveTo(xNear, HORIZON_Y - 26);
-        ctx.lineTo(xFar, HORIZON_Y);
-        ctx.lineTo(xFar, HORIZON_Y + 6);
-        ctx.lineTo(xNear, GROUND_Y);
-        ctx.closePath();
-        ctx.fill();
-
-        // Top greenery bushes
-        ctx.fillStyle = '#16a34a';
-        ctx.beginPath();
-        ctx.moveTo(xNear, HORIZON_Y - 36);
-        ctx.lineTo(xFar, HORIZON_Y - 6);
-        ctx.lineTo(xFar, HORIZON_Y);
-        ctx.lineTo(xNear, HORIZON_Y - 22);
-        ctx.closePath();
-        ctx.fill();
-
-        // Scrolling graffiti panels & brick pillars
-        const grafColors = ['#ec4899', '#22d3ee', '#facc15', '#a3e635'];
-        for (let idx = 0; idx < 4; idx++) {
-          const z = ((idx * 16 + (16 - g.trackScroll * 4)) % 64) + 1;
-          const p1 = project(isLeft ? -1.65 : 1.65, 0, z);
-          const p2 = project(isLeft ? -1.65 : 1.65, 0, z + 6);
-          ctx.fillStyle = grafColors[idx % grafColors.length];
-          ctx.globalAlpha = 0.72;
-          ctx.beginPath();
-          ctx.moveTo(p1.sx, p1.sy - 16 * p1.scale);
-          ctx.lineTo(p2.sx, p2.sy - 16 * p2.scale);
-          ctx.lineTo(p2.sx, p2.sy - 74 * p2.scale);
-          ctx.lineTo(p1.sx, p1.sy - 74 * p1.scale);
-          ctx.closePath();
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-      };
-      drawWall(true);
-      drawWall(false);
-
-      // 3 Track beds + Wooden Sleepers + Steel Rails
-      for (const lane of [-1, 0, 1]) {
-        const farL = project(lane - 0.44, 0, 80);
-        const farR = project(lane + 0.44, 0, 80);
-        const nearL = project(lane - 0.44, 0, 0.2);
-        const nearR = project(lane + 0.44, 0, 0.2);
-
-        ctx.fillStyle = '#1e293b';
-        ctx.beginPath();
-        ctx.moveTo(farL.sx, farL.sy);
-        ctx.lineTo(farR.sx, farR.sy);
-        ctx.lineTo(nearR.sx, nearR.sy);
-        ctx.lineTo(nearL.sx, nearL.sy);
-        ctx.closePath();
-        ctx.fill();
-
-        // Yellow safety edge lines
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(farL.sx, farL.sy);
-        ctx.lineTo(nearL.sx, nearL.sy);
-        ctx.moveTo(farR.sx, farR.sy);
-        ctx.lineTo(nearR.sx, nearR.sy);
-        ctx.stroke();
-
-        // Wooden sleepers
-        ctx.fillStyle = '#78350f';
-        for (let z = 4 - g.trackScroll; z < 60; z += 4) {
-          if (z < 0.3) continue;
-          const pL = project(lane - 0.36, 0, z);
-          const pR = project(lane + 0.36, 0, z);
-          ctx.fillRect(pL.sx, pL.sy - 2 * pL.scale, pR.sx - pL.sx, Math.max(1.5, 4.5 * pL.scale));
-        }
-
-        // Gleaming steel rails
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2.2;
-        for (const rOff of [-0.26, 0.26]) {
-          const rf = project(lane + rOff, 0, 70);
-          const rn = project(lane + rOff, 0, 0.2);
-          ctx.beginPath();
-          ctx.moveTo(rf.sx, rf.sy);
-          ctx.lineTo(rn.sx, rn.sy);
-          ctx.stroke();
-        }
-      }
-
-      // Scrolling overhead steel catenary arches
-      for (let idx = 0; idx < 3; idx++) {
-        const z = ((idx * 24 + (24 - g.trackScroll * 6)) % 72) + 2;
-        const pL = project(-1.58, 0, z);
-        const pR = project(1.58, 0, z);
-        const archH = 215 * pL.scale;
-        ctx.strokeStyle = 'rgba(71, 85, 105, 0.75)';
-        ctx.lineWidth = Math.max(2, 6 * pL.scale);
-        ctx.beginPath();
-        ctx.moveTo(pL.sx, pL.sy);
-        ctx.lineTo(pL.sx, pL.sy - archH);
-        ctx.lineTo(pR.sx, pR.sy - archH);
-        ctx.lineTo(pR.sx, pR.sy);
-        ctx.stroke();
-      }
-
-      // Painter's algorithm: sort drawables far -> near
-      type DrawItem =
-        | { z: number; type: 'ob'; ob: Obstacle }
-        | { z: number; type: 'coin'; coin: Coin }
-        | { z: number; type: 'power'; power: PowerUpItem };
-
-      const drawList: DrawItem[] = [];
-      for (const ob of g.obstacles) drawList.push({ z: ob.z + ob.length * 0.5, type: 'ob', ob });
-      for (const c of g.coinItems) if (!c.collected) drawList.push({ z: c.z, type: 'coin', coin: c });
-      for (const p of g.powerItems) if (!p.collected) drawList.push({ z: p.z, type: 'power', power: p });
-      drawList.sort((a, b) => b.z - a.z);
-
-      for (const item of drawList) {
-        if (item.type === 'ob') {
-          const ob = item.ob;
-          if (ob.kind === 'train' || ob.kind === 'ramp_train') {
-            const front = project(ob.lane, 0, Math.max(0.2, ob.z));
-            const back = project(ob.lane, 0, Math.max(0.3, ob.z + ob.length));
-            const fw = 94 * front.scale;
-            const fh = 158 * front.scale;
-            const bw = 94 * back.scale;
-            const bh = 158 * back.scale;
-
-            // 3D Side wall (visible when train is on left or right lane)
-            if (ob.lane !== 0) {
-              const sideDir = ob.lane < 0 ? 1 : -1; // face toward center
-              const fx = front.sx + sideDir * (fw / 2);
-              const bx = back.sx + sideDir * (bw / 2);
-              ctx.fillStyle = '#1e293b';
-              ctx.beginPath();
-              ctx.moveTo(fx, front.sy);
-              ctx.lineTo(bx, back.sy);
-              ctx.lineTo(bx, back.sy - bh);
-              ctx.lineTo(fx, front.sy - fh);
-              ctx.closePath();
-              ctx.fill();
-
-              // Side stripe & windows
-              ctx.fillStyle = ob.accent;
-              ctx.beginPath();
-              ctx.moveTo(fx, front.sy - fh * 0.42);
-              ctx.lineTo(bx, back.sy - bh * 0.42);
-              ctx.lineTo(bx, back.sy - bh * 0.52);
-              ctx.lineTo(fx, front.sy - fh * 0.52);
-              ctx.closePath();
-              ctx.fill();
-
-              ctx.fillStyle = '#38bdf8';
-              for (let w = 0.18; w <= 0.78; w += 0.28) {
-                const wx1 = fx + (bx - fx) * w;
-                const wx2 = fx + (bx - fx) * (w + 0.14);
-                const wy1Top = front.sy - fh * 0.8 + (back.sy - bh * 0.8 - (front.sy - fh * 0.8)) * w;
-                const wy2Top = front.sy - fh * 0.8 + (back.sy - bh * 0.8 - (front.sy - fh * 0.8)) * (w + 0.14);
-                const wy1Bot = front.sy - fh * 0.58 + (back.sy - bh * 0.58 - (front.sy - fh * 0.58)) * w;
-                const wy2Bot = front.sy - fh * 0.58 + (back.sy - bh * 0.58 - (front.sy - fh * 0.58)) * (w + 0.14);
-                ctx.beginPath();
-                ctx.moveTo(wx1, wy1Top);
-                ctx.lineTo(wx2, wy2Top);
-                ctx.lineTo(wx2, wy2Bot);
-                ctx.lineTo(wx1, wy1Bot);
-                ctx.closePath();
-                ctx.fill();
-              }
-            }
-
-            // Curved Roof with AC vents
-            ctx.fillStyle = '#e2e8f0';
-            ctx.beginPath();
-            ctx.moveTo(back.sx - bw / 2, back.sy - bh);
-            ctx.lineTo(back.sx + bw / 2, back.sy - bh);
-            ctx.lineTo(front.sx + fw / 2, front.sy - fh);
-            ctx.lineTo(front.sx - fw / 2, front.sy - fh);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = '#94a3b8';
-            ctx.beginPath();
-            ctx.moveTo(back.sx - bw * 0.25, back.sy - bh);
-            ctx.lineTo(back.sx + bw * 0.25, back.sy - bh);
-            ctx.lineTo(front.sx + fw * 0.25, front.sy - fh);
-            ctx.lineTo(front.sx - fw * 0.25, front.sy - fh);
-            ctx.closePath();
-            ctx.fill();
-
-            // Front Cab
-            if (ob.z > 0.2) {
-              ctx.fillStyle = ob.color;
-              ctx.fillRect(front.sx - fw / 2, front.sy - fh, fw, fh);
-              // Rounded roof cap
-              ctx.fillStyle = '#f8fafc';
-              ctx.fillRect(front.sx - fw * 0.46, front.sy - fh - 4 * front.scale, fw * 0.92, 6 * front.scale);
-              // Destination LED sign
-              ctx.fillStyle = '#0f172a';
-              ctx.fillRect(front.sx - fw * 0.28, front.sy - fh * 0.95, fw * 0.56, fh * 0.08);
-              ctx.fillStyle = '#f97316';
-              ctx.fillRect(front.sx - fw * 0.2, front.sy - fh * 0.93, fw * 0.4, fh * 0.04);
-              // Dual Windshields
-              ctx.fillStyle = '#0f172a';
-              ctx.fillRect(front.sx - fw * 0.4, front.sy - fh * 0.82, fw * 0.36, fh * 0.28);
-              ctx.fillRect(front.sx + fw * 0.04, front.sy - fh * 0.82, fw * 0.36, fh * 0.28);
-              ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
-              ctx.fillRect(front.sx - fw * 0.36, front.sy - fh * 0.79, fw * 0.14, fh * 0.22);
-              ctx.fillRect(front.sx + fw * 0.08, front.sy - fh * 0.79, fw * 0.14, fh * 0.22);
-              // Accent stripe
-              ctx.fillStyle = ob.accent;
-              ctx.fillRect(front.sx - fw / 2, front.sy - fh * 0.44, fw, fh * 0.12);
-              // Glowing Headlights
-              ctx.fillStyle = '#fef08a';
-              ctx.beginPath();
-              ctx.arc(front.sx - fw * 0.28, front.sy - fh * 0.2, 7 * front.scale, 0, Math.PI * 2);
-              ctx.arc(front.sx + fw * 0.28, front.sy - fh * 0.2, 7 * front.scale, 0, Math.PI * 2);
-              ctx.fill();
-              // Steel bumper
-              ctx.fillStyle = '#475569';
-              ctx.fillRect(front.sx - fw * 0.48, front.sy - fh * 0.08, fw * 0.96, fh * 0.08);
-
-              // Yellow/Orange Ramp
-              if (ob.kind === 'ramp_train') {
-                const rampBase = project(ob.lane, 0, Math.max(0.2, ob.z - 2.5));
-                const rw = 88 * rampBase.scale;
-                ctx.fillStyle = '#facc15';
-                ctx.beginPath();
-                ctx.moveTo(rampBase.sx - rw / 2, rampBase.sy);
-                ctx.lineTo(rampBase.sx + rw / 2, rampBase.sy);
-                ctx.lineTo(front.sx + fw / 2, front.sy - fh);
-                ctx.lineTo(front.sx - fw / 2, front.sy - fh);
-                ctx.closePath();
-                ctx.fill();
-                ctx.strokeStyle = '#ea580c';
-                ctx.lineWidth = 2;
-                ctx.stroke();
-              }
-            }
-          } else if (ob.kind === 'low_barrier') {
-            const p = project(ob.lane, 0, Math.max(0.2, ob.z));
-            const bw = 98 * p.scale;
-            const bh = 52 * p.scale;
-            ctx.fillStyle = '#dc2626';
-            ctx.fillRect(p.sx - bw / 2, p.sy - bh, bw, bh * 0.56);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(p.sx - bw * 0.36, p.sy - bh, bw * 0.18, bh * 0.56);
-            ctx.fillRect(p.sx - bw * 0.04, p.sy - bh, bw * 0.18, bh * 0.56);
-            ctx.fillRect(p.sx + bw * 0.26, p.sy - bh, bw * 0.14, bh * 0.56);
-            ctx.fillStyle = '#64748b';
-            ctx.fillRect(p.sx - bw * 0.42, p.sy - bh * 0.44, bw * 0.1, bh * 0.44);
-            ctx.fillRect(p.sx + bw * 0.32, p.sy - bh * 0.44, bw * 0.1, bh * 0.44);
-          } else if (ob.kind === 'high_barrier') {
-            const p = project(ob.lane, 0, Math.max(0.2, ob.z));
-            const bw = 104 * p.scale;
-            const postH = 122 * p.scale;
-            ctx.fillStyle = '#94a3b8';
-            ctx.fillRect(p.sx - bw * 0.46, p.sy - postH, bw * 0.1, postH);
-            ctx.fillRect(p.sx + bw * 0.36, p.sy - postH, bw * 0.1, postH);
-            ctx.fillStyle = '#facc15';
-            ctx.fillRect(p.sx - bw / 2, p.sy - postH, bw, postH * 0.42);
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(p.sx - bw * 0.38, p.sy - postH * 0.9, bw * 0.76, postH * 0.22);
-            ctx.fillStyle = '#facc15';
-            ctx.font = `bold ${Math.max(7, Math.round(10 * p.scale))}px monospace`;
-            ctx.textAlign = 'center';
-            ctx.fillText('ROLL ↓', p.sx, p.sy - postH * 0.74);
-          }
-        } else if (item.type === 'coin') {
-          const c = item.coin;
-          const p = project(c.lane, c.y, Math.max(0.2, c.z));
-          const r = 14 * p.scale;
-          const spin = Math.abs(Math.cos(now * 0.008 + c.id));
-          ctx.fillStyle = '#eab308';
-          ctx.beginPath();
-          ctx.ellipse(p.sx + 2 * p.scale, p.sy, Math.max(2, r * spin), r, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#facc15';
-          ctx.beginPath();
-          ctx.ellipse(p.sx, p.sy, Math.max(2, r * spin), r, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#fef9c3';
-          ctx.beginPath();
-          ctx.ellipse(p.sx, p.sy, Math.max(1, r * spin * 0.45), r * 0.55, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (item.type === 'power') {
-          const pw = item.power;
-          const p = project(pw.lane, pw.y + Math.sin(now * 0.006) * 0.14, Math.max(0.2, pw.z));
-          const sz = 24 * p.scale;
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, sz * 1.25, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle =
-            pw.kind === 'magnet'
-              ? '#ef4444'
-              : pw.kind === 'jetpack'
-                ? '#f97316'
-                : pw.kind === 'sneakers'
-                  ? '#22c55e'
-                  : '#2563eb';
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, sz, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          ctx.font = `bold ${Math.max(10, Math.round(15 * p.scale))}px sans-serif`;
-          ctx.textAlign = 'center';
-          const icon =
-            pw.kind === 'magnet' ? '🧲' : pw.kind === 'jetpack' ? '🚀' : pw.kind === 'sneakers' ? '👟' : '2x';
-          ctx.fillText(icon, p.sx, p.sy + 5 * p.scale);
-        }
-      }
-
-      // === RENDER INSPECTOR & DOG CHASING AT START ===
-      if (g.distance < 120) {
-        const chaseAlpha = Math.max(0, 1 - g.distance / 120);
-        ctx.globalAlpha = chaseAlpha;
-        const ip = project(g.visualLane - 0.18, 0, PLAYER_Z - 1.3);
-        // Inspector
-        ctx.fillStyle = '#1e3a8a';
-        ctx.fillRect(ip.sx - 12, ip.sy - 52, 24, 34);
-        ctx.fillStyle = '#fed7aa';
-        ctx.beginPath();
-        ctx.arc(ip.sx, ip.sy - 60, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1e40af';
-        ctx.fillRect(ip.sx - 11, ip.sy - 72, 22, 8);
-        // Dog
-        ctx.fillStyle = '#92400e';
-        ctx.fillRect(ip.sx + 20, ip.sy - 20, 20, 14);
-        ctx.beginPath();
-        ctx.arc(ip.sx + 38, ip.sy - 22, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-
-      // === RENDER JAKE RUNNER CHARACTER ===
-      const rp = project(g.visualLane, g.y, PLAYER_Z);
-      const isRolling = g.rollTimer > 0;
-      const charW = 38 * rp.scale;
-      const charH = (isRolling ? 40 : 80) * rp.scale;
-
-      // Shadow
-      const shadowP = project(g.visualLane, g.y > TRAIN_H - 0.1 ? TRAIN_H : 0, PLAYER_Z);
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
-      ctx.beginPath();
-      ctx.ellipse(shadowP.sx, shadowP.sy, 22 * shadowP.scale, 8 * shadowP.scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Hoverboard
-      if (g.boardTimer > 0) {
-        ctx.fillStyle = '#06b6d4';
-        ctx.beginPath();
-        ctx.ellipse(rp.sx, rp.sy - 5 * rp.scale, 32 * rp.scale, 10 * rp.scale, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      }
-
-      // Jetpack on back + flames
-      if (g.jetpackTimer > 0) {
-        ctx.fillStyle = '#cbd5e1';
-        ctx.fillRect(rp.sx - 14 * rp.scale, rp.sy - charH * 0.72, 10 * rp.scale, 26 * rp.scale);
-        ctx.fillRect(rp.sx + 4 * rp.scale, rp.sy - charH * 0.72, 10 * rp.scale, 26 * rp.scale);
-        ctx.fillStyle = Math.floor(now / 55) % 2 === 0 ? '#f97316' : '#facc15';
-        ctx.fillRect(rp.sx - 13 * rp.scale, rp.sy - 6 * rp.scale, 8 * rp.scale, 24 * rp.scale);
-        ctx.fillRect(rp.sx + 5 * rp.scale, rp.sy - 6 * rp.scale, 8 * rp.scale, 24 * rp.scale);
-      }
-
-      // Detailed Jake Body
-      if (g.invulnTimer <= 0 || Math.floor(g.invulnTimer * 14) % 2 === 0) {
-        const legSwing = g.y > 0.1 || isRolling ? 0 : Math.sin(g.runAnim) * 8 * rp.scale;
-        const armSwing = g.y > 0.1 || isRolling ? 0 : Math.cos(g.runAnim) * 7 * rp.scale;
-
-        // Sneakers with white soles
-        const shoeColor = g.sneakersTimer > 0 ? '#22c55e' : '#ef4444';
-        ctx.fillStyle = shoeColor;
-        ctx.fillRect(rp.sx - charW * 0.36, rp.sy - 11 * rp.scale + legSwing, charW * 0.32, 9 * rp.scale);
-        ctx.fillRect(rp.sx + charW * 0.04, rp.sy - 11 * rp.scale - legSwing, charW * 0.32, 9 * rp.scale);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(rp.sx - charW * 0.36, rp.sy - 3 * rp.scale + legSwing, charW * 0.32, 3 * rp.scale);
-        ctx.fillRect(rp.sx + charW * 0.04, rp.sy - 3 * rp.scale - legSwing, charW * 0.32, 3 * rp.scale);
-
-        // Denim Jeans
-        ctx.fillStyle = '#1d4ed8';
-        ctx.fillRect(rp.sx - charW * 0.32, rp.sy - charH * 0.45, charW * 0.28, charH * 0.34);
-        ctx.fillRect(rp.sx + charW * 0.04, rp.sy - charH * 0.45, charW * 0.28, charH * 0.34);
-
-        // Arms
-        ctx.fillStyle = '#0284c7';
-        ctx.fillRect(rp.sx - charW * 0.56, rp.sy - charH * 0.74 - armSwing, charW * 0.16, charH * 0.28);
-        ctx.fillRect(rp.sx + charW * 0.4, rp.sy - charH * 0.74 + armSwing, charW * 0.16, charH * 0.28);
-
-        // Cyan Hoodie + White Zipper
-        ctx.fillStyle = '#0ea5e9';
-        ctx.fillRect(rp.sx - charW * 0.42, rp.sy - charH * 0.78, charW * 0.84, charH * 0.36);
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(rp.sx - 1.5 * rp.scale, rp.sy - charH * 0.78, 3 * rp.scale, charH * 0.36);
-
-        // Rounded Head
-        ctx.fillStyle = '#fed7aa';
-        ctx.beginPath();
-        ctx.arc(rp.sx, rp.sy - charH * 0.88, charW * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Iconic Red & White Cap
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(rp.sx, rp.sy - charH * 0.92, charW * 0.3, Math.PI, 0);
-        ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(rp.sx - charW * 0.14, rp.sy - charH * 0.98, charW * 0.28, charH * 0.07);
-      }
-
-      // Magnet aura
-      if (g.magnetTimer > 0) {
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(rp.sx, rp.sy - charH * 0.5, 44 * rp.scale, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Particles
-      for (const pt of g.particles) {
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
-      }
-
-      // Top Arcade HUD inside canvas
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
-      ctx.fillRect(0, 0, W, 42);
-      ctx.font = 'bold 14px "JetBrains Mono", monospace';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(Math.floor(g.score).toString().padStart(7, '0'), 14, 26);
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#22d3ee';
-      ctx.fillText(`x${g.baseMult * (g.x2Timer > 0 ? 2 : 1)}`, W / 2 - 40, 26);
-      ctx.fillStyle = '#4ade80';
-      ctx.fillText(`🛹 ${g.boards}`, W / 2 + 45, 26);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#facc15';
-      ctx.fillText(`🪙 ${g.coins}`, W - 14, 26);
-
-      rafId = requestAnimationFrame(step);
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
     };
 
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(animate);
+    return () => {
+      cancelAnimationFrame(rafId);
+      renderer.dispose();
+    };
   }, [finishGame]);
 
-  // Touch Swipe handlers on Canvas
-  const handleTouchStart = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handleTouchStart = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== 'playing') return;
     const now = performance.now();
-    if (now - lastTapRef.current < 260) {
-      triggerHoverboard();
-    }
+    if (now - lastTapRef.current < 260) triggerHoverboard();
     lastTapRef.current = now;
-    touchStartRef.current = { x: e.clientX, y: e.clientY, time: now };
+    touchStartRef.current = { x: e.clientX, y: e.clientY };
   };
 
-  const handleTouchMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handleTouchMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== 'playing' || !touchStartRef.current) return;
     const dx = e.clientX - touchStartRef.current.x;
     const dy = e.clientY - touchStartRef.current.y;
-    if (Math.abs(dx) > 26 || Math.abs(dy) > 26) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        moveLane(dx > 0 ? 1 : -1);
-      } else {
-        if (dy < 0) triggerJump();
-        else triggerRoll();
-      }
+    if (Math.abs(dx) > 24 || Math.abs(dy) > 24) {
+      if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+      else if (dy < 0) triggerJump();
+      else triggerRoll();
       touchStartRef.current = null;
     }
   };
@@ -1244,30 +1074,27 @@ export default function SubwayArena({
           </div>
         )}
 
-      {/* 3D Stage */}
-      <div className="galaxia-stage-wrap">
-        <canvas
-          ref={canvasRef}
-          width={W}
-          height={H}
-          className="galaxia-canvas"
-          onPointerDown={handleTouchStart}
-          onPointerMove={handleTouchMove}
-          onPointerUp={() => {
-            touchStartRef.current = null;
-          }}
-        />
+      {/* Three.js WebGL 3D Stage */}
+      <div
+        className="galaxia-stage-wrap"
+        onPointerDown={handleTouchStart}
+        onPointerMove={handleTouchMove}
+        onPointerUp={() => {
+          touchStartRef.current = null;
+        }}
+      >
+        <div ref={mountRef} style={{ width: '100%', aspectRatio: '480 / 600' }} />
 
         {phase === 'idle' && (
           <div className="arena-overlay">
             <div className="overlay-card">
               <div className="overlay-badge">
-                <Sparkles size={14} /> 3 VOIES 3D · ENDLESS RUNNER
+                <Sparkles size={14} /> 3D WEBGL · ENDLESS RUNNER
               </div>
-              <h2>Subway Surfers</h2>
+              <h2>Subway Surfers 3D</h2>
               <p>
-                Esquive les <strong>trains</strong>, saute sur les rampes, glisse sous les
-                barrières et attrape <strong>Aimant, Jetpack, Super Baskets</strong> et{' '}
+                Esquive les <strong>trains 3D</strong>, monte sur les rampes, glisse sous les
+                portiques et attrape <strong>Aimant, Jetpack, Super Baskets</strong> et{' '}
                 <strong>Hoverboards</strong> !
               </p>
               <button type="button" className="btn-primary btn-lg" onClick={startGame}>

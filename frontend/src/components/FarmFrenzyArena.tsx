@@ -780,130 +780,288 @@ export default function FarmFrenzyArena({
         return pop.life > 0;
       });
 
-      // === RENDER FARM ===
-      ctx.fillStyle = '#4d7c0f';
+      // === RENDER ILLUSTRATED FARM ===
+      const meadowGrad = ctx.createLinearGradient(0, 0, 0, H);
+      meadowGrad.addColorStop(0, '#65a30d');
+      meadowGrad.addColorStop(1, '#3f6212');
+      ctx.fillStyle = meadowGrad;
       ctx.fillRect(0, 0, W, H);
 
       // Dirt road at bottom
       ctx.fillStyle = '#92400e';
       ctx.fillRect(0, H - 72, W, 72);
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(0, H - 72, W, 6);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(0, H - 72, W, 5);
 
-      // Lush Pasture
-      ctx.fillStyle = '#65a30d';
+      // Lush Pasture with Wooden Fence Posts
+      ctx.fillStyle = '#84cc16';
       ctx.fillRect(PASTURE.x, PASTURE.y, PASTURE.w, PASTURE.h);
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 6;
       ctx.strokeRect(PASTURE.x, PASTURE.y, PASTURE.w, PASTURE.h);
+      ctx.fillStyle = '#92400e';
+      for (let fx = PASTURE.x; fx <= PASTURE.x + PASTURE.w; fx += 46) {
+        ctx.fillRect(fx - 4, PASTURE.y - 6, 8, 12);
+        ctx.fillRect(fx - 4, PASTURE.y + PASTURE.h - 6, 8, 12);
+      }
 
       // Grass patches
       for (const gr of g.grass) {
-        const sz = 10 + (gr.amount / 100) * 14;
-        ctx.fillStyle = '#15803d';
+        const sz = 11 + (gr.amount / 100) * 14;
+        ctx.fillStyle = '#16a34a';
         ctx.beginPath();
         ctx.ellipse(gr.x, gr.y, sz, sz * 0.65, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#4ade80';
-        ctx.fillRect(gr.x - 4, gr.y - 6, 3, 6);
-        ctx.fillRect(gr.x + 2, gr.y - 7, 3, 7);
+        ctx.fillRect(gr.x - 5, gr.y - 7, 3, 7);
+        ctx.fillRect(gr.x, gr.y - 9, 3, 9);
+        ctx.fillRect(gr.x + 5, gr.y - 6, 3, 6);
       }
 
-      // Well (Top-center)
+      // Stone Well with Wooden Roof (Top-center)
       ctx.fillStyle = '#64748b';
       ctx.beginPath();
-      ctx.arc(WELL_POS.x, WELL_POS.y, WELL_POS.r, 0, Math.PI * 2);
+      ctx.ellipse(WELL_POS.x, WELL_POS.y + 8, 30, 18, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#0284c7';
       ctx.beginPath();
-      ctx.arc(WELL_POS.x, WELL_POS.y, WELL_POS.r - 7, 0, Math.PI * 2);
+      ctx.ellipse(WELL_POS.x, WELL_POS.y + 6, 22, 12, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Water bar
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(WELL_POS.x - 22, WELL_POS.y - 22, 5, 28);
+      ctx.fillRect(WELL_POS.x + 17, WELL_POS.y - 22, 5, 28);
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath();
+      ctx.moveTo(WELL_POS.x - 28, WELL_POS.y - 18);
+      ctx.lineTo(WELL_POS.x, WELL_POS.y - 36);
+      ctx.lineTo(WELL_POS.x + 28, WELL_POS.y - 18);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 32, 56, 7);
+      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 28, 56, 7);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 32, (56 * g.water) / 100, 7);
+      ctx.fillRect(WELL_POS.x - 28, WELL_POS.y + 28, (56 * g.water) / 100, 7);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('💧 $19', WELL_POS.x, WELL_POS.y - 34);
+      ctx.fillText('Puits $19', WELL_POS.x, WELL_POS.y - 39);
 
-      // Production Buildings
+      // Production Buildings with Pitched Roofs & Smoke
       for (const b of g.buildings) {
-        ctx.fillStyle = b.built ? '#b45309' : 'rgba(15, 23, 42, 0.55)';
-        ctx.fillRect(b.x, b.y, b.w, b.h);
-        ctx.strokeStyle = b.built ? '#facc15' : '#64748b';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = b.built ? '#d97706' : 'rgba(15, 23, 42, 0.55)';
+        ctx.fillRect(b.x, b.y + 14, b.w, b.h - 14);
+        ctx.fillStyle = b.built ? '#b91c1c' : '#475569';
+        ctx.beginPath();
+        ctx.moveTo(b.x - 6, b.y + 16);
+        ctx.lineTo(b.x + b.w / 2, b.y - 6);
+        ctx.lineTo(b.x + b.w + 6, b.y + 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = b.built ? '#fef08a' : '#64748b';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(b.x, b.y + 14, b.w, b.h - 14);
+
+        if (b.built && b.processing) {
+          const puffY = b.y - 14 - ((now * 0.03) % 16);
+          ctx.fillStyle = 'rgba(255,255,255,0.65)';
+          ctx.beginPath();
+          ctx.arc(b.x + b.w - 18, puffY, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(b.label, b.x + b.w / 2, b.y + 22);
+        ctx.fillText(b.label, b.x + b.w / 2, b.y + 32);
         if (!b.built) {
           ctx.fillStyle = '#facc15';
-          ctx.fillText(`Construire $${b.cost}`, b.x + b.w / 2, b.y + 46);
+          ctx.fillText(`Bâtir $${b.cost}`, b.x + b.w / 2, b.y + 54);
         } else {
-          ctx.fillStyle = '#cbd5e1';
+          ctx.fillStyle = '#fef08a';
+          ctx.font = '11px sans-serif';
           ctx.fillText(
-            `${ITEM_META[b.input].emoji} → ${ITEM_META[b.output].emoji}`,
+            `${ITEM_META[b.input].label} → ${ITEM_META[b.output].label}`,
             b.x + b.w / 2,
-            b.y + 44,
+            b.y + 50,
           );
           if (b.processing) {
             ctx.fillStyle = '#0f172a';
-            ctx.fillRect(b.x + 12, b.y + 54, b.w - 24, 8);
+            ctx.fillRect(b.x + 12, b.y + 58, b.w - 24, 8);
             ctx.fillStyle = '#4ade80';
-            ctx.fillRect(b.x + 12, b.y + 54, (b.w - 24) * b.progress, 8);
+            ctx.fillRect(b.x + 12, b.y + 58, (b.w - 24) * b.progress, 8);
           }
         }
       }
 
-      // Warehouse (Bottom-left)
-      ctx.fillStyle = '#991b1b';
-      ctx.fillRect(WAREHOUSE_POS.x - 46, WAREHOUSE_POS.y - 24, WAREHOUSE_POS.w, WAREHOUSE_POS.h);
+      // Red Barn Warehouse (Bottom-left)
+      const wx = WAREHOUSE_POS.x - 46;
+      const wy = WAREHOUSE_POS.y - 24;
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(wx, wy + 8, WAREHOUSE_POS.w, WAREHOUSE_POS.h - 8);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.moveTo(wx - 6, wy + 10);
+      ctx.lineTo(WAREHOUSE_POS.x, wy - 10);
+      ctx.lineTo(wx + WAREHOUSE_POS.w + 6, wy + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(WAREHOUSE_POS.x - 16, wy + 18, 32, 26);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`🏠 ${warehouseCount()}/${g.warehouseMax}`, WAREHOUSE_POS.x, WAREHOUSE_POS.y + 4);
+      ctx.fillText(`Grange ${warehouseCount()}/${g.warehouseMax}`, WAREHOUSE_POS.x, wy - 14);
 
-      // Delivery Truck (Bottom-right)
+      // Detailed Delivery Truck (Bottom-right)
       const tx = g.truckTimer > 0 ? TRUCK_POS.x + 130 : TRUCK_POS.x;
       ctx.fillStyle = '#eab308';
-      ctx.fillRect(tx - 43, TRUCK_POS.y - 24, TRUCK_POS.w, TRUCK_POS.h);
+      ctx.fillRect(tx - 44, TRUCK_POS.y - 24, 58, 40);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(tx + 14, TRUCK_POS.y - 12, 28, 28);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(tx + 22, TRUCK_POS.y - 8, 16, 12);
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.arc(tx - 24, TRUCK_POS.y + 22, 8, 0, Math.PI * 2);
-      ctx.arc(tx + 24, TRUCK_POS.y + 22, 8, 0, Math.PI * 2);
+      ctx.arc(tx - 24, TRUCK_POS.y + 18, 8, 0, Math.PI * 2);
+      ctx.arc(tx + 26, TRUCK_POS.y + 18, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(g.truckTimer > 0 ? '🚚 En route…' : '🚚 VENDRE', tx, TRUCK_POS.y + 3);
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(g.truckTimer > 0 ? 'En route' : 'VENDRE', tx - 15, TRUCK_POS.y + 1);
 
-      // Dropped Items
-      ctx.font = '22px sans-serif';
-      ctx.textAlign = 'center';
+      // Illustrated Dropped Items
       for (const it of g.items) {
-        ctx.fillText(ITEM_META[it.kind].emoji, it.x, it.y + 8);
-      }
-
-      // Animals
-      ctx.font = '28px sans-serif';
-      for (const a of g.animals) {
-        ctx.fillText(ANIMAL_COST[a.kind].emoji, a.x, a.y + 10);
-        if (a.kind !== 'cat' && a.kind !== 'dog' && a.hunger < 50) {
+        if (it.kind === 'egg') {
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.ellipse(it.x, it.y, 7, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        } else if (it.kind === 'powder' || it.kind === 'cloth') {
+          ctx.fillStyle = it.kind === 'powder' ? '#fde68a' : '#f472b6';
+          ctx.fillRect(it.x - 9, it.y - 8, 18, 16);
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(it.x - 9, it.y - 8, 18, 16);
+        } else if (it.kind === 'cake') {
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(it.x - 10, it.y - 4, 20, 11);
+          ctx.fillStyle = '#fbcfe8';
+          ctx.fillRect(it.x - 10, it.y - 8, 20, 6);
           ctx.fillStyle = '#ef4444';
-          ctx.fillRect(a.x - 14, a.y - 20, 28 * (a.hunger / 100), 4);
+          ctx.beginPath();
+          ctx.arc(it.x, it.y - 10, 3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (it.kind === 'wool') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(it.x - 4, it.y, 6, 0, Math.PI * 2);
+          ctx.arc(it.x + 4, it.y, 6, 0, Math.PI * 2);
+          ctx.arc(it.x, it.y - 4, 6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (it.kind === 'milk') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(it.x - 6, it.y - 10, 12, 18);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(it.x - 6, it.y - 2, 12, 6);
+        } else if (it.kind === 'cheese') {
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(it.x - 10, it.y + 7);
+          ctx.lineTo(it.x + 10, it.y + 7);
+          ctx.lineTo(it.x + 6, it.y - 8);
+          ctx.closePath();
+          ctx.fill();
         }
       }
 
-      // Bears
+      // Illustrated Animals
+      for (const a of g.animals) {
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(a.x, a.y + 12, 13, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (a.kind === 'chicken') {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(a.x, a.y + 2, 11, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(a.x + (a.vx >= 0 ? 7 : -7), a.y - 6, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(a.x + (a.vx >= 0 ? 5 : -9), a.y - 14, 5, 4);
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(a.x + (a.vx >= 0 ? 12 : -16), a.y - 7, 4, 3);
+        } else if (a.kind === 'sheep') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(a.x - 6, a.y, 9, 0, Math.PI * 2);
+          ctx.arc(a.x + 6, a.y, 9, 0, Math.PI * 2);
+          ctx.arc(a.x, a.y - 6, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#334155';
+          ctx.beginPath();
+          ctx.arc(a.x + (a.vx >= 0 ? 11 : -11), a.y - 2, 6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (a.kind === 'cow') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(a.x - 16, a.y - 8, 30, 18);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(a.x - 10, a.y - 6, 8, 8);
+          ctx.fillRect(a.x + 2, a.y, 7, 7);
+          ctx.fillStyle = '#fecdd3';
+          ctx.fillRect(a.x + (a.vx >= 0 ? 12 : -22), a.y - 6, 10, 11);
+        } else if (a.kind === 'cat') {
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(a.x, a.y + 2, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(a.x, a.y - 7, 7, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (a.kind === 'dog') {
+          ctx.fillStyle = '#92400e';
+          ctx.fillRect(a.x - 12, a.y - 4, 24, 14);
+          ctx.beginPath();
+          ctx.arc(a.x + (a.vx >= 0 ? 10 : -10), a.y - 6, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (a.kind !== 'cat' && a.kind !== 'dog' && a.hunger < 50) {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(a.x - 14, a.y - 22, 28 * (a.hunger / 100), 4);
+        }
+      }
+
+      // Illustrated Wild Bears + Wooden Cage
       for (const b of g.bears) {
-        ctx.font = '32px sans-serif';
-        ctx.fillText('🐻', b.x, b.y + 10);
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.ellipse(b.x, b.y + 2, 16, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(b.x - 10, b.y - 12, 5, 0, Math.PI * 2);
+        ctx.arc(b.x + 10, b.y - 12, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y + 3, 6, 0, Math.PI * 2);
+        ctx.fill();
         if (b.caged) {
           ctx.strokeStyle = '#d97706';
           ctx.lineWidth = 3;
           ctx.strokeRect(b.x - 20, b.y - 20, 40, 40);
+          ctx.beginPath();
+          ctx.moveTo(b.x - 8, b.y - 20);
+          ctx.lineTo(b.x - 8, b.y + 20);
+          ctx.moveTo(b.x + 8, b.y - 20);
+          ctx.lineTo(b.x + 8, b.y + 20);
+          ctx.stroke();
           ctx.font = 'bold 11px sans-serif';
           ctx.fillStyle = '#facc15';
           ctx.fillText('CAPTURÉ', b.x, b.y - 24);
