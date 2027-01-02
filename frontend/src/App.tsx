@@ -4,6 +4,7 @@ import {
   Gamepad2,
   LogIn,
   Rocket,
+  Swords,
   Tractor,
   TrainFront,
   Trophy,
@@ -38,6 +39,7 @@ import GalaxiaArena from './components/GalaxiaArena';
 import MarioArena from './components/MarioArena';
 import SubwayArena from './components/SubwayArena';
 import FarmFrenzyArena from './components/FarmFrenzyArena';
+import WarcraftArena from './components/WarcraftArena';
 import LeaderboardPanel from './components/LeaderboardPanel';
 import ProfilePanel from './components/ProfilePanel';
 
@@ -297,6 +299,20 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`game-switch-btn ${game === 'warcraft' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('warcraft');
+                  if (!mode.startsWith('warcraft_')) setMode('warcraft_skirmish');
+                }}
+              >
+                <Swords size={16} />
+                <span>
+                  <strong>Warcraft RTS</strong>
+                  <small>Stratégie • Alliance vs Horde</small>
+                </span>
+              </button>
+              <button
+                type="button"
                 className={`game-switch-btn ${game === 'pulsestrike' ? 'active' : ''}`}
                 onClick={() => {
                   setGame('pulsestrike');
@@ -304,7 +320,8 @@ export default function App() {
                     mode.startsWith('galaxia_') ||
                     mode.startsWith('mario_') ||
                     mode.startsWith('subway_') ||
-                    mode.startsWith('farm_')
+                    mode.startsWith('farm_') ||
+                    mode.startsWith('warcraft_')
                   ) {
                     setMode('sprint30');
                   }
@@ -348,6 +365,15 @@ export default function App() {
                 />
               ) : game === 'farm' ? (
                 <FarmFrenzyArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  highScore={champion?.best_score ?? 0}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              ) : game === 'warcraft' ? (
+                <WarcraftArena
                   mode={mode}
                   onModeChange={setMode}
                   highScore={champion?.best_score ?? 0}

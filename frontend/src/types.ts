@@ -1,4 +1,4 @@
-export type GameId = 'pulsestrike' | 'galaxia' | 'mario' | 'subway' | 'farm';
+export type GameId = 'pulsestrike' | 'galaxia' | 'mario' | 'subway' | 'farm' | 'warcraft';
 
 export type GameMode =
   | 'sprint30'
@@ -11,7 +11,9 @@ export type GameMode =
   | 'subway_classic'
   | 'subway_turbo'
   | 'farm_classic'
-  | 'farm_rush';
+  | 'farm_rush'
+  | 'warcraft_skirmish'
+  | 'warcraft_survival';
 
 export interface ModeConfig {
   id: GameMode;
@@ -121,6 +123,24 @@ export const GAME_MODES: ModeConfig[] = [
     shortLabel: '3m',
     description: '3 minutes pour bâtir la ferme la plus rentable possible !',
     durationSec: 180,
+    lives: null,
+  },
+  {
+    id: 'warcraft_skirmish',
+    game: 'warcraft',
+    label: 'Warcraft · Escarmouche',
+    shortLabel: 'RTS',
+    description: 'Récolte Or & Bois, recrute ton armée + Paladin et détruis la base Orc !',
+    durationSec: null,
+    lives: null,
+  },
+  {
+    id: 'warcraft_survival',
+    game: 'warcraft',
+    label: 'Warcraft · Siège Orc',
+    shortLabel: 'VAGUES',
+    description: 'Résiste aux vagues infinies de Grunts et Chefs de guerre Orcs.',
+    durationSec: null,
     lives: null,
   },
 ];
