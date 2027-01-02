@@ -1,11 +1,13 @@
-export type GameId = 'pulsestrike' | 'galaxia';
+export type GameId = 'pulsestrike' | 'galaxia' | 'mario';
 
 export type GameMode =
   | 'sprint30'
   | 'classic60'
   | 'survival'
   | 'galaxia_slow'
-  | 'galaxia_fast';
+  | 'galaxia_fast'
+  | 'mario_classic'
+  | 'mario_speedrun';
 
 export interface ModeConfig {
   id: GameMode;
@@ -60,6 +62,24 @@ export const GAME_MODES: ModeConfig[] = [
     label: 'Galaxia · Turbo',
     shortLabel: 'FAST',
     description: 'Rythme arcade rapide : piqués plus agressifs et tirs accélérés.',
+    durationSec: null,
+    lives: 3,
+  },
+  {
+    id: 'mario_classic',
+    game: 'mario',
+    label: 'Mario · Classique',
+    shortLabel: '1-1',
+    description: '3 mondes rétro 8-bit, champignons, Goombas, Koopas et drapeau.',
+    durationSec: null,
+    lives: 3,
+  },
+  {
+    id: 'mario_speedrun',
+    game: 'mario',
+    label: 'Mario · Chrono',
+    shortLabel: 'TURBO',
+    description: 'Course contre la montre : physique accélérée et bonus de temps.',
     durationSec: null,
     lives: 3,
   },

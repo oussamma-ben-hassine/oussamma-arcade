@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Crosshair,
+  Gamepad2,
   LogIn,
   Rocket,
   Trophy,
@@ -32,6 +33,7 @@ import {
 import { sound } from './lib/audio';
 import GameArena from './components/GameArena';
 import GalaxiaArena from './components/GalaxiaArena';
+import MarioArena from './components/MarioArena';
 import LeaderboardPanel from './components/LeaderboardPanel';
 import ProfilePanel from './components/ProfilePanel';
 
@@ -249,10 +251,24 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className={`game-switch-btn ${game === 'mario' ? 'active' : ''}`}
+                onClick={() => {
+                  setGame('mario');
+                  if (!mode.startsWith('mario_')) setMode('mario_classic');
+                }}
+              >
+                <Gamepad2 size={16} />
+                <span>
+                  <strong>Super Mario Retro</strong>
+                  <small>Plateforme 8-bit • 3 Mondes</small>
+                </span>
+              </button>
+              <button
+                type="button"
                 className={`game-switch-btn ${game === 'pulsestrike' ? 'active' : ''}`}
                 onClick={() => {
                   setGame('pulsestrike');
-                  if (mode.startsWith('galaxia_')) setMode('sprint30');
+                  if (mode.startsWith('galaxia_') || mode.startsWith('mario_')) setMode('sprint30');
                 }}
               >
                 <Crosshair size={16} />
@@ -266,6 +282,15 @@ export default function App() {
             <div className="play-grid">
               {game === 'galaxia' ? (
                 <GalaxiaArena
+                  mode={mode}
+                  onModeChange={setMode}
+                  highScore={champion?.best_score ?? 0}
+                  isAuthenticated={Boolean(user)}
+                  onLoginClick={handleLoginClick}
+                  onRunFinished={handleRunFinished}
+                />
+              ) : game === 'mario' ? (
+                <MarioArena
                   mode={mode}
                   onModeChange={setMode}
                   highScore={champion?.best_score ?? 0}
